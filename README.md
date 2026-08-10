@@ -1,16 +1,29 @@
-# React + Vite
+# UpelFilm (rest_client)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Netflix-style streaming app — React 19 + Vite + TMDB.
 
-Currently, two official plugins are available:
+## Setup
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+```bash
+# 1. API key
+cp .env.example .env
+# isi TMDB_API_KEY=... (server-side key)
 
-## React Compiler
+# 2. Dev
+npm install
+npm run dev
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+# 3. Production
+npm run build
+npm start          # serve dist + semua proxy di localhost:3000
+```
 
-## Expanding the ESLint configuration
+## Arsitektur
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+- **Client** (`src/`): semua fetch TMDB lewat `/api/tm` (proxy) — **API key tidak pernah masuk bundle**. Cek: `grep -c api_key dist/assets/*.js` → 0.
+- **Server** (`server.js`): Express — serve `dist/` + proxy TMDB (key server-side), torrent (apibay), CDN video, subtitle (yify/subtitlecat).
+- **Dev**: `vite.config.js` proxy identik (key dari `process.env.TMDB_API_KEY`).
+
+## Streaming
+
+`StreamPlayer` = hls.js (proxy CDN) + WebTorrent fallback. Semua proxy hanya jalan via server/dev-server — `vite preview` tidak punya proxy, pakai `npm start`.

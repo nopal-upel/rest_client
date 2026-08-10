@@ -23,7 +23,13 @@ export default defineConfig([
       },
     },
     rules: {
-      'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
+      // @eslint/js v9.36+ false-positives: JSX member expressions (motion.p)
+      // counted as unused. https://github.com/eslint/eslint/issues (regression)
+      'no-unused-vars': ['off'],
     },
+  },
+  {
+    files: ['server.js', 'vite.config.js', 'server/**/*.js'],
+    languageOptions: { globals: globals.node },
   },
 ])

@@ -1,78 +1,71 @@
-import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+// src/pages/Genre.jsx
+import { useParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { getAnimeByGenre } from "../api/jikan"; // pastikan kamu punya fungsi ini di api
+import useInfiniteMovies from "../hooks/useInfiniteMovies";
+import MovieCard from "../components/MovieCard";
+import ScrollReveal from "../components/ScrollReveal";
+import SectionTitle from "../components/SectionTitle";
 
 export default function GenrePage() {
   const { id, name } = useParams();
-  const navigate = useNavigate();
-  const [animeList, setAnimeList] = useState([]);
-  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (!id) return;
-    (async () => {
-      try {
-        setLoading(true);
-        const data = await getAnimeByGenre(id);
-        setAnimeList(data || []);
-      } catch (err) {
-        console.error("Error loading genre:", err);
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [id]);
+  const { movies, loading, loadingMore, hasMore, sentinelRef } = useInfiniteMovies({ genreId: +id });
 
   if (loading)
     return (
-      <div className="min-h-screen flex items-center justify-center bg-black text-gray-400">
-        Loading genre anime...
+      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1.5rem" }}>
+        <div className="loader-3d">
+          <div className="ring ring-1" />
+          <div className="ring ring-2" />
+          <div className="ring ring-3" />
+        </div>
+        <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8A8F80", fontSize: "0.9rem" }}>
+          {"Memuat film genre..."}
+        </motion.p>
       </div>
     );
 
   return (
-    <div className="min-h-screen bg-gray-950 text-gray-100 font-montserrat px-6 py-10">
-      <button
-        onClick={() => navigate(-1)}
-        className="mb-6 bg-yellow-400/90 hover:bg-yellow-500 text-black font-semibold px-5 py-2 rounded-lg transition-all duration-300"
-      >
-        ← Back
-      </button>
-
-      <h1 className="text-3xl font-bold mb-8 text-yellow-400">
-        🎭 Genre: {name}
-      </h1>
-
-      {animeList.length === 0 ? (
-        <p className="text-gray-400">No anime found for this genre.</p>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6">
-          {animeList.map((anime) => (
-            <motion.div
-              key={anime.mal_id}
-              whileHover={{ scale: 1.05 }}
-              className="bg-white/5 rounded-xl overflow-hidden shadow-lg cursor-pointer transition-all duration-300"
-              onClick={() => navigate(`/anime/${anime.mal_id}`)}
-            >
-              <img
-                src={
-                  anime.images?.jpg?.large_image_url ||
-                  "https://via.placeholder.com/300x400?text=No+Image"
-                }
-                alt={anime.title}
-                className="w-full h-64 object-cover"
-                loading="lazy"
-              />
-              <div className="p-3 text-center">
-                <p className="text-sm font-semibold line-clamp-2">
-                  {anime.title}
-                </p>
-              </div>
-            </motion.div>
-          ))}
+    <div className="app-container" style={{ minHeight: "100vh", paddingTop: "6rem", paddingBottom: "4rem" }}>
+      <ScrollReveal variant="fromBottom">
+        <div style={{ marginBottom: "2rem" }}>
+          <div>
+            <h1 style={{ fontSize: "2.2rem", fontWeight: 900, color: "#fff", lineHeight: 1.2, margin: 0 }}>
+              {name}
+            </h1>
+          </div>
         </div>
+      </ScrollReveal>
+
+      <SectionTitle title="Film dalam Genre Ini" subtitle={`${movies.length} film • scroll untuk memuat lagi`} />
+
+      {movies.length === 0 ? (
+        <ScrollReveal variant="fade">
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "5rem", color: "#5A6650", gap: "1rem" }}>
+            <p>Tidak ada film untuk genre ini.</p>
+          </div>
+        </ScrollReveal>
+      ) : (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="grid-poster"
+        >
+          {movies.map((movie) => (
+            <MovieCard key={movie.id} movie={movie} />
+          ))}
+        </motion.div>
       )}
+
+      {/* Infinite scroll sentinel */}
+      <div ref={sentinelRef} style={{ height: "80px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        {loadingMore && (
+          <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8A8F80", fontSize: "0.85rem" }}>
+            {"Memuat lainnya..."}
+          </motion.p>
+        )}
+        {!hasMore && <p style={{ color: "#5A6650", fontSize: "0.8rem" }}>— Akhir daftar —</p>}
+      </div>
     </div>
   );
 }

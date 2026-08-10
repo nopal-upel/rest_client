@@ -1,72 +1,74 @@
 // src/pages/Status.jsx
-import { useParams, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { getAnimeByStatus } from "../api/jikan";
+import { useParams } from "react-router-dom";
+import { motion } from "framer-motion";
+import useInfiniteMovies from "../hooks/useInfiniteMovies";
+import MovieCard from "../components/MovieCard";
+import ScrollReveal from "../components/ScrollReveal";
+import SectionTitle from "../components/SectionTitle";
 
 export default function StatusPage() {
   const { status } = useParams();
-  const navigate = useNavigate();
-  const [animes, setAnimes] = useState([]);
-  const [loading, setLoading] = useState(true);
 
-  // mapping status dari UI ke format API
-  const statusMap = {
-    "Finished Airing": "complete",
-    "Currently Airing": "airing",
-    "Not yet aired": "upcoming",
-  };
+  const decodedStatus = decodeURIComponent(status);
+  const category = decodedStatus === "Upcoming" ? "upcoming" : "top-rated";
 
-  useEffect(() => {
-    async function fetchData() {
-      setLoading(true);
-      const mappedStatus = statusMap[decodeURIComponent(status)] || status;
-      const data = await getAnimeByStatus(mappedStatus);
-      setAnimes(data);
-      setLoading(false);
-    }
-    fetchData();
-  }, [status]);
+  const { movies, loading, loadingMore, hasMore, sentinelRef } = useInfiniteMovies({ category });
+
+  if (loading)
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1.5rem" }}>
+        <div className="loader-3d">
+          <div className="ring ring-1" />
+          <div className="ring ring-2" />
+          <div className="ring ring-3" />
+        </div>
+        <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8A8F80", fontSize: "0.9rem" }}>
+          {"Memuat film..."}
+        </motion.p>
+      </div>
+    );
 
   return (
-    <div className="p-6">
-      <button
-        onClick={() => navigate(-1)}
-        className="bg-yellow-500 hover:bg-yellow-600 text-black font-semibold px-4 py-2 rounded-md mb-4"
-      >
-        ← Back
-      </button>
-
-      <h1 className="text-2xl font-bold text-green-400 mb-6">
-        📺 Status: {decodeURIComponent(status)}
-      </h1>
-
-      {loading ? (
-        <div className="flex justify-center py-10">
-          <div className="w-10 h-10 border-4 border-gray-300 border-t-transparent rounded-full animate-spin"></div>
+    <div className="app-container" style={{ minHeight: "100vh", paddingTop: "6rem", paddingBottom: "4rem" }}>
+      <ScrollReveal variant="fromBottom">
+        <div style={{ marginBottom: "2rem" }}>
+          <div>
+            <h1 style={{ fontSize: "2.2rem", fontWeight: 900, color: "#fff", margin: 0 }}>
+              {decodedStatus}
+            </h1>
+          </div>
         </div>
-      ) : animes.length > 0 ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-          {animes.map((anime) => (
-            <div
-              key={anime.mal_id}
-              onClick={() => navigate(`/anime/${anime.mal_id}`)}
-              className="cursor-pointer bg-neutral-800 rounded-xl overflow-hidden shadow hover:scale-105 hover:shadow-lg transition-all duration-300"
-            >
-              <img
-                src={anime.images.jpg.image_url}
-                alt={anime.title}
-                className="w-full h-44 object-cover"
-                loading="lazy"
-              />
-              <p className="text-sm text-center p-2 line-clamp-2 font-medium">
-                {anime.title}
-              </p>
-            </div>
-          ))}
-        </div>
+      </ScrollReveal>
+
+      <SectionTitle title="Daftar Film" subtitle={`${movies.length} film • scroll untuk memuat lagi`} />
+
+      {movies.length === 0 ? (
+        <ScrollReveal variant="fade">
+          <div style={{ color: "#5A6650", textAlign: "center", padding: "5rem" }}>
+            {"Tidak ada film dengan status ini."}
+          </div>
+        </ScrollReveal>
       ) : (
-        <p className="text-gray-400">No anime found with this status.</p>
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="grid-poster"
+        >
+          {movies.map((movie) => (
+            <MovieCard key={movie.id} movie={movie} />
+          ))}
+        </motion.div>
       )}
+
+      {/* Infinite scroll sentinel */}
+      <div ref={sentinelRef} style={{ height: "80px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        {loadingMore && (
+          <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8A8F80", fontSize: "0.85rem" }}>
+            {"Memuat lainnya..."}
+          </motion.p>
+        )}
+        {!hasMore && <p style={{ color: "#5A6650", fontSize: "0.8rem" }}>— Akhir daftar —</p>}
+      </div>
     </div>
   );
 }

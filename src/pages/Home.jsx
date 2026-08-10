@@ -1,263 +1,161 @@
-import { useEffect, useState, useRef } from "react";
-import Slider from "react-slick";
-import {
-  getTopAnime,
-  getTopRatedAnime,
-  getUpcomingAnime,
-  getAnimeByGenre,
-  getSearchAnime,
-} from "../api/jikan";
-import AnimeCard from "../components/AnimeCard";
+// src/pages/Home.jsx — Home: HeroBanner + Lanjut Tonton + Rekomendasi + Populer ID
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { Link } from "react-router-dom";
+import { fetchMovies, fetchTvDetail, fetchMovieDetail, imgUrl, fallbackImg } from "../api/tmdb";
+import HeroBanner from "../components/HeroBanner";
+import MovieRow from "../components/MovieRow";
 
-export default function Home() {
-  const [animeList, setAnimeList] = useState([]);
-  const [featured, setFeatured] = useState([]);
-  const [category, setCategory] = useState("home");
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [searchResults, setSearchResults] = useState([]);
-  const [showSearchPopup, setShowSearchPopup] = useState(false);
-  const [showGenreList, setShowGenreList] = useState(false);
-  const [selectedGenre, setSelectedGenre] = useState(null);
-  const totalPages = 5;
-
-  const searchRef = useRef(null);
-  const genreRef = useRef(null);
-
-  const sliderSettings = {
-    dots: true,
-    infinite: true,
-    speed: 1200,
-    slidesToShow: 1,
-    slidesToScroll: 1,
-    autoplay: true,
-    autoplaySpeed: 4500,
-    fade: true,
-    pauseOnHover: false,
-  };
-
-  const fetchFeaturedAnime = async () => {
-    const data = await getTopAnime();
-    setFeatured(data.slice(0, 6));
-  };
-
-  const fetchAnime = async () => {
-    setLoading(true);
-    let data = [];
-
-    if (selectedGenre) {
-      data = await getAnimeByGenre(selectedGenre);
-    } else if (category === "trending" || category === "home") {
-      data = await getTopAnime(page);
-    } else if (category === "top-rated") {
-      data = await getTopRatedAnime(page);
-    } else if (category === "upcoming") {
-      data = await getUpcomingAnime(page);
-    }
-
-    setTimeout(() => {
-      setAnimeList(data);
-      setLoading(false);
-    }, 600);
-  };
-
-  const handleSearch = async (e) => {
-    const value = e.target.value;
-    setSearchTerm(value);
-
-    if (value.trim().length > 1) {
-      const results = await getSearchAnime(value);
-      setSearchResults(results);
-      setShowSearchPopup(true);
-    } else {
-      setShowSearchPopup(false);
-    }
-  };
-
-  const genres = [
-    { id: 1, name: "Action" },
-    { id: 2, name: "Adventure" },
-    { id: 4, name: "Comedy" },
-    { id: 8, name: "Drama" },
-    { id: 10, name: "Fantasy" },
-    { id: 14, name: "Horror" },
-    { id: 22, name: "Romance" },
-    { id: 24, name: "Sci-Fi" },
-  ];
-
-  const handleSelectGenre = (genreId) => {
-    setSelectedGenre(genreId);
-    setShowGenreList(false);
-  };
+// Lanjut Tonton: row poster dari riwayat tontonan (localStorage upel:history)
+function ContinueRow() {
+  const [items, setItems] = useState([]);
 
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (
-        searchRef.current &&
-        !searchRef.current.contains(e.target) &&
-        !e.target.closest("input")
-      ) {
-        setShowSearchPopup(false);
-      }
-      if (
-        genreRef.current &&
-        !genreRef.current.contains(e.target) &&
-        !e.target.closest("button")
-      ) {
-        setShowGenreList(false);
-      }
+    const load = () => {
+      try {
+        setItems(JSON.parse(localStorage.getItem("upel:history") || "[]"));
+      } catch { /* ignore */ }
     };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    load();
+    window.addEventListener("storage", load);
+    return () => window.removeEventListener("storage", load);
   }, []);
 
-  useEffect(() => {
-    fetchFeaturedAnime();
-    fetchAnime();
-  }, [category, page, selectedGenre]);
+  if (!items.length) return null;
+  const movies = items.map((it) => ({
+    id: it.id,
+    title: it.title,
+    poster_path: it.poster,
+    vote_average: 0,
+    type: it.type,
+    season: it.season,
+    episode: it.episode,
+    pos: it.pos,
+    dur: it.dur || 0,
+  }));
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-6 relative">
-      {/* 🎞️ SLIDER */}
-      <div className="mb-8 rounded-xl overflow-hidden shadow-lg">
-        <Slider {...sliderSettings}>
-          {featured.map((anime) => (
-            <div key={anime.mal_id} className="relative">
-              <img
-                src={anime.images.jpg.large_image_url}
-                alt={anime.title}
-                className="w-full h-[420px] object-cover brightness-75"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent p-8 flex flex-col justify-end">
-                <h2 className="text-3xl font-bold text-white">{anime.title}</h2>
-                <p className="text-gray-300 text-sm max-w-2xl mt-2 line-clamp-3">
-                  {anime.synopsis || "No synopsis available."}
-                </p>
-              </div>
-            </div>
-          ))}
-        </Slider>
+    <section style={{ marginBottom: "2.5rem", position: "relative" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", paddingLeft: "2rem", paddingRight: "2rem", marginBottom: "0.9rem" }}>
+        <h2 className="section-header-cinema" style={{ margin: 0 }}>{"Lanjut Tonton"}</h2>
       </div>
-
-      {/* 🔍 SEARCH + GENRE + CATEGORY */}
-      <div className="flex flex-wrap justify-between items-center mb-8 relative">
-        <div className="flex gap-2 items-center relative">
-          <input
-            type="text"
-            placeholder="Search anime..."
-            value={searchTerm}
-            onChange={handleSearch}
-            className="bg-gray-800 text-gray-200 px-4 py-2 rounded-lg w-64 focus:outline-none"
-          />
-          <button
-            onClick={() => setShowGenreList(!showGenreList)}
-            className="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg text-gray-200"
-          >
-            🎭 Genre
-          </button>
-
-          {/* 🎭 GENRE POPUP */}
-          {showGenreList && (
-            <div
-              ref={genreRef}
-              className="absolute top-12 left-0 bg-black/70 backdrop-blur-md p-4 rounded-xl shadow-xl grid grid-cols-2 sm:grid-cols-4 gap-3 z-40 animate-fadeIn"
-            >
-              {genres.map((genre) => (
-                <button
-                  key={genre.id}
-                  onClick={() => handleSelectGenre(genre.id)}
-                  className="bg-gray-800 hover:bg-green-500 hover:text-white px-3 py-2 rounded-lg text-gray-200 transition-all text-sm"
-                >
-                  {genre.name}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {/* 🔍 SEARCH POPUP */}
-          {showSearchPopup && (
-            <div
-              ref={searchRef}
-              className="absolute top-12 left-0 w-[480px] bg-black/80 backdrop-blur-md rounded-xl p-4 z-50 shadow-xl animate-fadeIn"
-            >
-              <h3 className="text-white font-semibold mb-3">Search Results</h3>
-              <div className="grid grid-cols-2 gap-3">
-                {searchResults.length > 0 ? (
-                  searchResults.slice(0, 6).map((anime) => (
-                    <AnimeCard key={anime.mal_id} anime={anime} />
-                  ))
-                ) : (
-                  <p className="text-gray-300 text-center col-span-full">
-                    No results found.
-                  </p>
+      <div style={{ display: "flex", gap: "0.75rem", overflowX: "auto", padding: "0 2rem 0.5rem", scrollbarWidth: "none" }}>
+        {movies.map((m) => {
+          const image = imgUrl(m.poster_path, "w342") || fallbackImg();
+          const pct = m.dur ? Math.min(100, Math.round((m.pos / m.dur) * 100)) : 0;
+          const to = m.type === "tv" ? `/tv/${m.id}` : `/movie/${m.id}`;
+          return (
+            <Link key={m.id} to={to} style={{ textDecoration: "none", width: "150px", flexShrink: 0 }}>
+              <div style={{ position: "relative", aspectRatio: "2/3", borderRadius: "10px", overflow: "hidden", background: "transparent" }}>
+                <img src={image} alt={m.title} loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                {m.type === "tv" && (
+                  <span style={{ position: "absolute", bottom: "6px", left: "6px", background: "rgba(0,0,0,0.75)", color: "#fff", fontSize: "0.62rem", padding: "2px 6px", borderRadius: "5px" }}>
+                    {`S${m.season}:E${m.episode}`}
+                  </span>
+                )}
+                {pct > 0 && (
+                  <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: "4px", background: "rgba(255,255,255,0.25)" }}>
+                    <div style={{ width: `${pct}%`, height: "100%", background: "#E50914" }} />
+                  </div>
                 )}
               </div>
-            </div>
-          )}
-        </div>
-
-        {/* 🏷️ CATEGORY BUTTONS */}
-        <div className="flex flex-wrap gap-2 mt-4 sm:mt-0">
-          {[
-            { key: "trending", label: "🔥 Trending" },
-            { key: "top-rated", label: "⭐ Top Rated" },
-            { key: "upcoming", label: "⏳ Upcoming" },
-          ].map((btn) => (
-            <button
-              key={btn.key}
-              onClick={() => {
-                setCategory(btn.key);
-                setSelectedGenre(null);
-                setPage(1);
-              }}
-              className={`px-4 py-2 rounded-lg text-sm transition-all duration-300 ${
-                category === btn.key
-                  ? "bg-green-500 text-white shadow-lg"
-                  : "bg-gray-800 hover:bg-gray-700 text-gray-300"
-              }`}
-            >
-              {btn.label}
-            </button>
-          ))}
-        </div>
+              <h3 style={{ margin: "6px 2px 0", fontSize: "0.78rem", fontWeight: 500, color: "#9BA19A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {m.title}
+              </h3>
+            </Link>
+          );
+        })}
       </div>
+    </section>
+  );
+}
 
-      {/* 🎞️ ANIME LIST */}
+// Rekomendasi untuk Kamu: genre dari judul terakhir di history → discover by genre
+function RecommendRow() {
+  const [movies, setMovies] = useState(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const hist = JSON.parse(localStorage.getItem("upel:history") || "[]");
+        if (!hist.length) return;
+        const last = hist[0];
+        const detail = last.type === "tv" ? await fetchTvDetail(last.id) : await fetchMovieDetail(last.id);
+        const gid = detail?.genres?.[0]?.id;
+        if (!gid) return;
+        const list = await fetchMovies({ genreId: gid, maxPages: 1 });
+        setMovies(list.filter((m) => m.id !== last.id).slice(0, 12));
+      } catch { /* history kosong / gagal → skip */ }
+    })();
+  }, []);
+
+  if (!movies?.length) return null;
+  return <MovieRow title="Rekomendasi untuk Kamu" movies={movies} kind="movie" />;
+}
+
+// Populer di Indonesia: film lokal (with_original_language=id)
+function IndonesianRow() {
+  const [movies, setMovies] = useState([]);
+
+  useEffect(() => {
+    fetchMovies({ originalLanguage: "id", maxPages: 1 })
+      .then((list) => setMovies(list.slice(0, 12)))
+      .catch(() => {});
+  }, []);
+
+  if (!movies.length) return null;
+  return <MovieRow title="Populer di Indonesia" movies={movies} kind="movie" to="/category/populer-id" />;
+}
+
+export default function Home() {
+  const [banner, setBanner] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const trending = await fetchMovies({ category: "trending", maxPages: 1 });
+        setBanner(trending.slice(0, 5));
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  return (
+    <div style={{ minHeight: "100vh", background: "#081111" }}>
       {loading ? (
-        <div className="flex justify-center items-center py-24">
-          <div className="relative w-14 h-14">
-            <div className="absolute inset-0 border-4 border-green-500 border-t-transparent rounded-full animate-spin"></div>
-            <div className="absolute inset-2 border-4 border-gray-700 border-t-transparent rounded-full animate-spin-slow"></div>
+        <div
+          style={{
+            minHeight: "100vh",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "1.5rem",
+          }}
+        >
+          <div className="loader-3d">
+            <div className="ring ring-1" />
+            <div className="ring ring-2" />
+            <div className="ring ring-3" />
           </div>
+          <motion.p
+            animate={{ opacity: [0.4, 1, 0.4] }}
+            transition={{ duration: 1.8, repeat: Infinity }}
+            style={{ color: "#8e8e93", fontSize: "0.85rem" }}
+          >
+            {"Memuat film..."}
+          </motion.p>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-6 transition-all duration-300">
-            {animeList?.map((anime) => (
-              <AnimeCard key={anime.mal_id} anime={anime} />
-            ))}
-          </div>
-
-          {/* Pagination */}
-          <div className="flex justify-center items-center gap-4 mt-10">
-            <button
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
-              className="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg disabled:opacity-50"
-            >
-              Prev
-            </button>
-            <span className="text-gray-300">Page {page}</span>
-            <button
-              disabled={page === totalPages}
-              onClick={() => setPage(page + 1)}
-              className="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg disabled:opacity-50"
-            >
-              Next
-            </button>
-          </div>
+          <HeroBanner movies={banner} />
+          <ContinueRow />
+          <RecommendRow />
+          <IndonesianRow />
         </>
       )}
     </div>
