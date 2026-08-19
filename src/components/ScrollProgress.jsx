@@ -26,7 +26,7 @@ export default function ScrollProgress() {
           left: 0,
           right: 0,
           height: "3px",
-          background: "linear-gradient(90deg, #7C8B6F, #5A6650, #B0B4A0)",
+          background: "linear-gradient(90deg, #e8b84b, #b8860b, #c9a96a)",
           transformOrigin: "0%",
           zIndex: 9999,
         }}
@@ -34,6 +34,7 @@ export default function ScrollProgress() {
 
       {/* ── Floating 3D Rotating Wheel Indicator (Pojok Kanan Bawah) ── */}
       <motion.div
+        className="sp-wheel"
         style={{
           position: "fixed",
           bottom: "1.5rem",
@@ -50,8 +51,8 @@ export default function ScrollProgress() {
             borderRadius: "50%",
             background: "rgba(16,18,15,0.85)",
             backdropFilter: "blur(12px)",
-            border: "1px solid rgba(124,139,111,0.3)",
-            boxShadow: "0 8px 32px rgba(0,0,0,0.6), 0 0 20px rgba(124,139,111,0.15)",
+            border: "1px solid rgba(232,184,75,0.3)",
+            boxShadow: "0 8px 32px rgba(0,0,0,0.6), 0 0 20px rgba(232,184,75,0.15)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -65,7 +66,7 @@ export default function ScrollProgress() {
               position: "absolute",
               inset: "4px",
               borderRadius: "50%",
-              border: "2px dashed rgba(124,139,111,0.6)",
+              border: "2px dashed rgba(232,184,75,0.6)",
             }}
           />
 
@@ -75,8 +76,8 @@ export default function ScrollProgress() {
               width: "12px",
               height: "12px",
               borderRadius: "50%",
-              background: "linear-gradient(135deg, #B0B4A0, #7C8B6F)",
-              boxShadow: "0 0 10px rgba(124,139,111,0.8)",
+              background: "linear-gradient(135deg, #c9a96a, #e8b84b)",
+              boxShadow: "0 0 10px rgba(232,184,75,0.8)",
             }}
           />
         </motion.div>

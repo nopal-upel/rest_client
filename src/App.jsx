@@ -1,5 +1,6 @@
+import { useRef } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import MainLayout from "./layouts/MainLayout";
 import Home from "./pages/Home";
 import MovieDetail from "./pages/MovieDetail";
@@ -19,38 +20,66 @@ const pageVariants = {
     y: 24,
     scale: 0.98,
     rotateX: 4,
+    filter: "blur(6px)",
   },
   animate: {
     opacity: 1,
     y: 0,
     scale: 1,
     rotateX: 0,
+    filter: "blur(0px)",
   },
   exit: {
     opacity: 0,
     y: -16,
     scale: 0.98,
     rotateX: -4,
+    filter: "blur(6px)",
   },
 };
 
 const pageTransition = {
   type: "tween",
   ease: [0.25, 0.46, 0.45, 0.94],
-  duration: 0.4,
+  duration: 0.45,
+};
+
+// Wipe — curtain: cepat menutup, tahan sebentar, lalu tersibak.
+// Self-cleaning: keyframes berakhir di opacity 0 supaya tidak nyangkut gelap.
+const wipeVariants = {
+  initial: { opacity: 0 },
+  animate: {
+    opacity: [0, 1, 1, 0],
+    transition: { duration: 0.9, times: [0, 0.18, 0.7, 1], ease: "easeInOut" },
+  },
 };
 
 function AnimatedRoutes() {
   const location = useLocation();
+  const reduce = useReducedMotion();
+  const firstRender = useRef(true);
+  const isFirst = firstRender.current;
+  firstRender.current = false;
+
   return (
     <AnimatePresence mode="wait">
+      {!isFirst && !reduce && (
+        <motion.div
+          key={`wipe-${location.pathname}`}
+          className="page-wipe-overlay"
+          variants={wipeVariants}
+          initial="initial"
+          animate="animate"
+          style={{ position: "fixed", inset: 0 }}
+        />
+      )}
       <motion.div
-        key={location.pathname}
+        key={`page-${location.pathname}`}
         variants={pageVariants}
-        initial="initial"
+        initial={isFirst || reduce ? false : "initial"}
         animate="animate"
-        exit="exit"
-        transition={pageTransition}
+        exit={reduce ? undefined : "exit"}
+        transition={reduce ? { duration: 0 } : pageTransition}
         style={{ perspective: "1200px", transformStyle: "preserve-3d" }}
       >
         <Routes location={location}>

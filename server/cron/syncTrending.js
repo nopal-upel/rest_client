@@ -12,13 +12,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Ambil daftar trending TV dari TMDB, filter HANYA KR
 async function fetchTrendingKorean() {
+  if (!TMDB_KEY) {
+    console.warn('[CRON] TMDB_API_KEY tidak diset — melewati fetch trending.');
+    return [];
+  }
   const url = `${TMDB_BASE}/trending/tv/week?api_key=${TMDB_KEY}&language=id-ID`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`TMDB trending ${res.status}`);
-  const data = await res.json();
-  return (data.results || [])
-    .filter((t) => (t.origin_country || []).includes("KR"))
-    .slice(0, LIMIT);
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      console.warn(`[CRON] TMDB trending fetch non-ok: ${res.status}`);
+      return [];
+    }
+    const data = await res.json();
+    return (data.results || [])
+      .filter((t) => (t.origin_country || []).includes("KR"))
+      .slice(0, LIMIT);
+  } catch (err) {
+    console.error('[CRON] Gagal fetch trending dari TMDB:', err && (err.stack || err.message || err));
+    return [];
+  }
 }
 
 // Loop berurutan (for...of + await) — JANGAN Promise.all (rate-limit MDL)

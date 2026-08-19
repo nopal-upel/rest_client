@@ -14,10 +14,12 @@ export default function SectionTitle({ title, subtitle, align = "left" }) {
         transition={{ duration: 0.45, ease: "easeOut" }}
       >
         <h2
+          className="font-display"
+          data-cinema-heading
           style={{
-            fontSize: "1.25rem",
-            fontWeight: 800,
-            color: "#fff",
+            fontSize: "1.35rem",
+            fontWeight: 600,
+            color: "var(--text-bright)",
             letterSpacing: "-0.01em",
             margin: 0,
           }}
@@ -27,10 +29,11 @@ export default function SectionTitle({ title, subtitle, align = "left" }) {
 
         {subtitle && (
           <motion.p
+            data-cinema-sub
             initial={{ opacity: 0 }}
             animate={inView ? { opacity: 1 } : {}}
             transition={{ duration: 0.4, delay: 0.1 }}
-            style={{ color: "#9BA19A", fontSize: "0.82rem", margin: "4px 0 0" }}
+            style={{ color: "#8f8b84", fontSize: "0.82rem", margin: "4px 0 0" }}
           >
             {subtitle}
           </motion.p>
@@ -44,7 +47,7 @@ export default function SectionTitle({ title, subtitle, align = "left" }) {
         transition={{ duration: 0.5, delay: 0.15, ease: "easeOut" }}
         style={{
           height: "2px",
-          background: "rgba(124, 139, 111, 0.6)",
+          background: "linear-gradient(90deg, var(--accent), var(--crimson))",
           borderRadius: "1px",
           marginTop: "10px",
           transformOrigin: align === "center" ? "center" : "left",

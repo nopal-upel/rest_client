@@ -44,7 +44,8 @@ export default function PlayerModal({ movieId, imdbId, title, year, onClose, mov
           justifyContent: "center",
           overflowY: "auto",
           padding: "12px",
-          paddingTop: "6vh", // turunkan sedikit dari tepi atas — header ✕ gak ketutup
+          paddingTop: "calc(6vh + env(safe-area-inset-top, 0px))", // turunkan sedikit dari tepi atas — header ✕ gak ketutup
+          paddingBottom: "calc(12px + env(safe-area-inset-bottom, 0px))",
         }}
       >
         <motion.div
@@ -112,7 +113,7 @@ export default function PlayerModal({ movieId, imdbId, title, year, onClose, mov
               background: "#000",
             }}
           >
-            <Suspense fallback={<div style={{ width: "100%", aspectRatio: "16/9", display: "flex", alignItems: "center", justifyContent: "center", color: "#8A8F80", fontSize: "0.9rem" }}>{"Memuat player..."}</div>}>
+            <Suspense fallback={<div style={{ width: "100%", aspectRatio: "16/9", display: "flex", alignItems: "center", justifyContent: "center", color: "#8f8b84", fontSize: "0.9rem" }}>{"Memuat player..."}</div>}>
               <StreamPlayer movieId={mId} imdbId={mImdb} title={mTitle} year={mYear} type={type} season={season} episode={episode} posterPath={posterPath ?? movie?.poster_path} />
             </Suspense>
           </div>

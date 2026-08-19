@@ -97,7 +97,7 @@ export default function Search() {
   ];
 
   return (
-    <div style={{ paddingTop: "100px", minHeight: "100vh", background: "var(--bg-deep)", color: "var(--text-bright)" }}>
+    <div style={{ paddingTop: "100px", minHeight: "100dvh", background: "var(--bg-deep)", color: "var(--text-bright)" }}>
       <div className="app-container" style={{ paddingTop: "2rem", paddingBottom: "4rem" }}>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -105,9 +105,9 @@ export default function Search() {
           transition={{ duration: 0.5 }}
         >
           {query && (
-            <p style={{ color: "#9BA19A", marginBottom: "1.5rem" }}>
+            <p style={{ color: "#8f8b84", marginBottom: "1.5rem" }}>
               {total === 0 && !loading ? "Tidak ada hasil untuk " : "Hasil untuk "}
-              <strong style={{ color: "#F7F6EF" }}>"{query}"</strong>
+              <strong style={{ color: "#FAF7F0" }}>"{query}"</strong>
               {total > 0 && ` — ${total} hasil`}
             </p>
           )}
@@ -122,9 +122,9 @@ export default function Search() {
                   style={{
                     padding: "0.45rem 1.1rem",
                     borderRadius: "999px",
-                    border: tab === t.key ? "1px solid #7C8B6F" : "1px solid rgba(176,180,160,0.2)",
-                    background: tab === t.key ? "rgba(124,139,111,0.25)" : "transparent",
-                    color: tab === t.key ? "#F7F6EF" : "#9BA19A",
+                    border: tab === t.key ? "1px solid #e8b84b" : "1px solid rgba(232,184,75,0.2)",
+                    background: tab === t.key ? "rgba(232,184,75,0.25)" : "transparent",
+                    color: tab === t.key ? "#FAF7F0" : "#8f8b84",
                     fontSize: "0.82rem",
                     fontWeight: 600,
                     cursor: "pointer",
@@ -144,6 +144,7 @@ export default function Search() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               className="grid-poster"
+              data-cinema-stagger
             >
               {data[tab].map((movie) => (
                 <MovieCard key={movie.id} movie={movie} kind={tab === "tv" ? "tv" : "movie"} />
@@ -179,14 +180,14 @@ export default function Search() {
                         aspectRatio: "2/3",
                         objectFit: "cover",
                         borderRadius: "10px",
-                        background: "rgba(124,139,111,0.15)",
+                        background: "rgba(232,184,75,0.15)",
                       }}
                       onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }}
                     />
-                    <div style={{ marginTop: "0.5rem", fontSize: "0.85rem", fontWeight: 600, color: "#F7F6EF" }}>
+                    <div style={{ marginTop: "0.5rem", fontSize: "0.85rem", fontWeight: 600, color: "#FAF7F0" }}>
                       {person.name}
                     </div>
-                    <div style={{ fontSize: "0.72rem", color: "#8A8F80", marginTop: "0.2rem" }}>
+                    <div style={{ fontSize: "0.72rem", color: "#8f8b84", marginTop: "0.2rem" }}>
                       {person.known_for.filter(Boolean).join(" • ")}
                     </div>
                   </div>
@@ -213,7 +214,7 @@ export default function Search() {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              style={{ textAlign: "center", padding: "4rem 2rem", color: "#9BA19A" }}
+              style={{ textAlign: "center", padding: "4rem 2rem", color: "#8f8b84" }}
             >
               <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ margin: "0 auto 1rem", opacity: 0.4 }}>
                 <circle cx="11" cy="11" r="8" />
@@ -228,7 +229,7 @@ export default function Search() {
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              style={{ textAlign: "center", padding: "4rem 2rem", color: "#9BA19A" }}
+              style={{ textAlign: "center", padding: "4rem 2rem", color: "#8f8b84" }}
             >
               <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ margin: "0 auto 1rem", opacity: 0.4 }}>
                 <circle cx="11" cy="11" r="8" />

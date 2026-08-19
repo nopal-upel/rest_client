@@ -15,6 +15,7 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
   return (
     <section style={{ marginBottom: "2.5rem", position: "relative" }}>
       <div
+        className="row-pad"
         style={{
           display: "flex",
           alignItems: "baseline",
@@ -24,13 +25,14 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
           marginBottom: "0.9rem",
         }}
       >
-        <h2 className="section-header-cinema" style={{ margin: 0 }}>{title}</h2>
+        <h2 className="section-header-cinema" data-cinema-heading style={{ margin: 0 }}>{title}</h2>
         {to && (
           <Link
             to={to}
+            data-cinema-sub
             style={{
               textDecoration: "none",
-              color: "#9BA19A",
+              color: "#8f8b84",
               fontSize: "0.85rem",
               fontWeight: 600,
               transition: "color 0.2s ease",
@@ -54,8 +56,8 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
             width: "42px",
             zIndex: 10,
             border: "none",
-            background: "linear-gradient(90deg, rgba(8,17,17,0.95), transparent)",
-            color: "#fff",
+            background: "linear-gradient(90deg, rgba(10,10,15,0.95), transparent)",
+            color: "#e8b84b",
             fontSize: "1.4rem",
             cursor: "pointer",
             display: movies.length > 6 ? "block" : "none",
@@ -74,8 +76,8 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
             width: "42px",
             zIndex: 10,
             border: "none",
-            background: "linear-gradient(-90deg, rgba(8,17,17,0.95), transparent)",
-            color: "#fff",
+            background: "linear-gradient(-90deg, rgba(10,10,15,0.95), transparent)",
+            color: "#e8b84b",
             fontSize: "1.4rem",
             cursor: "pointer",
             display: movies.length > 6 ? "block" : "none",
@@ -86,6 +88,8 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
 
         <div
           ref={ref}
+          className="row-pad"
+          data-cinema-stagger
           style={{
             display: "flex",
             gap: "14px",
@@ -100,6 +104,7 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
               style={{
                 position: "relative",
                 flexShrink: 0,
+                width: "clamp(110px, 28vw, 150px)",
               }}
             >
               <MovieCard movie={m} kind={kind} />

@@ -8,13 +8,16 @@ export default function MainLayout({ children }) {
   return (
     <div
       style={{
-        minHeight: "100vh",
+        minHeight: "100dvh",
         background: "var(--bg-deep)",
         color: "var(--text-bright)",
         position: "relative",
         overflowX: "hidden",
       }}
     >
+      {/* ── Film grain overlay ─────────────────── */}
+      <div className="film-grain" aria-hidden="true" />
+
       {/* ── Scroll Progress Bar ─────────────────── */}
       <ScrollProgress />
 

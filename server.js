@@ -1,4 +1,7 @@
 // server.js — Production server: serve dist + proxy TMDB (key server-side) + streaming proxies.
+// ⚠️ loadEnv.js HARUS import pertama — ESM mengevaluasi semua import sebelum body,
+//    jadi .env harus dimuat sebelum module lain membaca process.env.
+import "./server/loadEnv.js";
 import express from "express";
 import { createProxyMiddleware } from "http-proxy-middleware";
 import { createClient } from "redis";
@@ -16,10 +19,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-const TMDB_KEY = process.env.TMDB_API_KEY;
+let TMDB_KEY = process.env.TMDB_API_KEY || null;
 if (!TMDB_KEY) {
-  console.error("TMDB_API_KEY missing — set it in .env (server-side, NOT VITE_TMDB_API_KEY)");
-  process.exit(1);
+  console.warn("TMDB_API_KEY missing — server akan tetap jalan tetapi beberapa fitur (TMDB) akan dinonaktifkan. Set environment variable TMDB_API_KEY untuk mengaktifkan.");
 }
 
 // Trust proxy (behind nginx/cloudflare) — correct req.ip for rate limiting
@@ -217,7 +219,8 @@ app.get(
       res.json(data);
     } catch (err) {
       // DB mati / TMDB error → fallback fetch murni TMDB
-      res.status(502).json({ error: `Aggregator gagal (${err.message})` });
+      console.error(`[api/media] error fetching ${type}/${id}:`, err && (err.stack || err.message || err));
+      res.status(502).json({ error: `Aggregator gagal (${err.message || 'unknown error'})` });
     }
   }
 );
@@ -455,13 +458,21 @@ connectDb();
 
 // Fase 4: Cron job — sinkronisasi drakor tiap 02:00 (hanya jika DB siap)
 // + run 1x instan saat start (2 judul pertama) sebagai bukti jalan.
-setTimeout(() => {
+setTimeout(async () => {
   if (!isDbReady()) {
     console.warn("[CRON] MongoDB belum siap — cron dilewati.");
     return;
   }
-  startCron();
-  syncTrendingDrakor({ limit: 2 }).catch((err) => console.error("[CRON] Simulasi gagal:", err.message));
+  try {
+    startCron();
+  } catch (err) {
+    console.error('[CRON] Gagal memulai scheduler:', err && (err.stack || err.message || err));
+  }
+  try {
+    await syncTrendingDrakor({ limit: 2 });
+  } catch (err) {
+    console.error('[CRON] Simulasi gagal:', err && (err.stack || err.message || err));
+  }
 }, 3000);
 
 // Graceful shutdown — tutup koneksi bersih saat SIGINT/SIGTERM
@@ -480,8 +491,8 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
 // Anti-crash: jangan biarkan unhandled rejection/exception mematikan server diam-diam.
 // 500 harus muncul di log, bukan server mati tanpa jejak.
 process.on("unhandledRejection", (err) => {
-  console.error("[unhandledRejection]", err?.message || err);
+  console.error("[unhandledRejection]", err && (err.stack || err.message || err));
 });
 process.on("uncaughtException", (err) => {
-  console.error("[uncaughtException]", err?.message || err);
+  console.error("[uncaughtException]", err && (err.stack || err.message || err));
 });

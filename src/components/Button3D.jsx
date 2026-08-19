@@ -15,16 +15,16 @@ export default function Button3D({
 }) {
   const variants = {
     primary: {
-      background: "linear-gradient(135deg, #7C8B6F 0%, #5A6650 100%)",
-      border: "1px solid rgba(176,180,160,0.35)",
-      color: "#081111",
+      background: "linear-gradient(135deg, #e8b84b 0%, #b8860b 100%)",
+      border: "1px solid rgba(232,184,75,0.35)",
+      color: "#0a0a0f",
       shadow: "0 6px 20px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.15)",
       activeShadow: "0 2px 6px rgba(0,0,0,0.3)",
     },
     ghost: {
       background: "rgba(255,255,255,0.05)",
-      border: "1px solid rgba(176,180,160,0.2)",
-      color: "#C9CBC0",
+      border: "1px solid rgba(232,184,75,0.2)",
+      color: "#c9c5bc",
       shadow: "0 4px 15px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.06)",
       activeShadow: "0 1px 4px rgba(0,0,0,0.2)",
     },

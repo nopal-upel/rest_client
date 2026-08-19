@@ -102,7 +102,7 @@ export default function PlayerControls({
         position: "absolute",
         left: 0, right: 0, bottom: 0,
         zIndex: 4,
-        padding: "28px 14px 10px",
+        padding: "28px 14px calc(10px + env(safe-area-inset-bottom, 0px))",
         background: "linear-gradient(transparent, rgba(0,0,0,0.9))",
         opacity: ctl ? 1 : 0,
         pointerEvents: ctl ? "auto" : "none",

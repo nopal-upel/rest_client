@@ -1,5 +1,5 @@
 // sw.js — Service worker: cache shell + runtime, offline fallback.
-const CACHE = "plix-v2";
+const CACHE = "plix-v3";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/plix.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {

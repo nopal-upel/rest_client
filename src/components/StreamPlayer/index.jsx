@@ -56,7 +56,7 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
             alignItems: "center",
             justifyContent: "center",
             gap: "16px",
-            background: "radial-gradient(circle, rgba(139,92,246,0.08), rgba(0,0,0,0.92))",
+            background: "radial-gradient(circle, rgba(232,184,75,0.08), rgba(0,0,0,0.92))",
           }}
         >
           {status === "error" ? (
@@ -68,12 +68,12 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
                   width: "52px",
                   height: "52px",
                   borderRadius: "50%",
-                  border: "3px solid rgba(139,92,246,0.15)",
-                  borderTopColor: "#8b5cf6",
+                  border: "3px solid rgba(232,184,75,0.15)",
+                  borderTopColor: "#e8b84b",
                   animation: "sp-dspin 1s linear infinite",
                 }}
               />
-              <p style={{ color: "#fde68a", fontSize: "0.85rem", margin: 0 }}>{msg}</p>
+              <p style={{ color: "#f2d38a", fontSize: "0.85rem", margin: 0 }}>{msg}</p>
             </>
           )}
         </div>
@@ -101,7 +101,7 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
               background: "rgba(0,0,0,0.45)",
               backdropFilter: "blur(10px)",
               WebkitBackdropFilter: "blur(10px)",
-              border: "1px solid rgba(139,92,246,0.25)",
+              border: "1px solid rgba(232,184,75,0.25)",
               borderRadius: "16px",
               padding: "18px 28px",
             }}
@@ -111,12 +111,12 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
                 width: "38px",
                 height: "38px",
                 borderRadius: "50%",
-                border: "3px solid rgba(139,92,246,0.2)",
-                borderTopColor: "#a78bfa",
+                border: "3px solid rgba(232,184,75,0.2)",
+                borderTopColor: "#e8b84b",
                 animation: "sp-dspin 0.8s linear infinite",
               }}
             />
-            <span style={{ color: "#c4b5fd", fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.04em" }}>
+            <span style={{ color: "#c9a96a", fontSize: "0.72rem", fontWeight: 600, letterSpacing: "0.04em" }}>
               {"Memuat…"}
             </span>
           </div>
@@ -155,8 +155,8 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
             transform: "translateX(-50%)",
             zIndex: 3,
             background: "rgba(10,12,20,0.88)",
-            border: "1px solid rgba(139,92,246,0.35)",
-            color: "#fde68a",
+            border: "1px solid rgba(232,184,75,0.35)",
+            color: "#f2d38a",
             fontSize: "0.75rem",
             padding: "6px 14px",
             borderRadius: "999px",

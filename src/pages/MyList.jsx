@@ -23,7 +23,7 @@ export default function MyList() {
   };
 
   return (
-    <div className="app-container" style={{ minHeight: "100vh", paddingTop: "6rem", paddingBottom: "4rem" }}>
+    <div className="app-container" style={{ minHeight: "100dvh", paddingTop: "calc(6rem + env(safe-area-inset-top, 0px))", paddingBottom: "4rem" }}>
       <ScrollReveal variant="fromBottom">
         <div style={{ marginBottom: "2rem", display: "flex", alignItems: "center", gap: "1.25rem" }}>
           <div>
@@ -38,9 +38,9 @@ export default function MyList() {
                 style={{
                   padding: "0.4rem 1.1rem",
                   borderRadius: "999px",
-                  background: "rgba(124,139,111,0.18)",
-                  border: "1px solid rgba(124,139,111,0.3)",
-                  color: "#B0B4A0",
+                  background: "rgba(232,184,75,0.18)",
+                  border: "1px solid rgba(232,184,75,0.3)",
+                  color: "#c9a96a",
                   fontSize: "0.85rem",
                   fontWeight: 700,
                 }}
@@ -70,7 +70,7 @@ export default function MyList() {
               gap: "1.25rem",
               background: "linear-gradient(145deg, rgba(53,59,46,0.45) 0%, rgba(32,35,30,0.65) 100%)",
               borderRadius: "20px",
-              border: "1px solid rgba(124,139,111,0.16)",
+              border: "1px solid rgba(232,184,75,0.16)",
               backdropFilter: "blur(12px)",
             }}
           >
@@ -79,12 +79,12 @@ export default function MyList() {
                 width: "56px",
                 height: "56px",
                 borderRadius: "14px",
-                background: "rgba(124,139,111,0.1)",
-                border: "1px solid rgba(124,139,111,0.2)",
+                background: "rgba(232,184,75,0.1)",
+                border: "1px solid rgba(232,184,75,0.2)",
               }}
             />
-            <p style={{ color: "#8A8F80", fontSize: "0.95rem", maxWidth: "340px", lineHeight: 1.6, margin: 0 }}>
-              {"Daftarmu kosong. Jelajahi film dan klik"} <strong style={{ color: "#B0B4A0" }}>+ Daftar Saya</strong> {"untuk menyimpannya di sini!"}
+            <p style={{ color: "#8f8b84", fontSize: "0.95rem", maxWidth: "340px", lineHeight: 1.6, margin: 0 }}>
+              {"Daftarmu kosong. Jelajahi film dan klik"} <strong style={{ color: "#c9a96a" }}>+ Daftar Saya</strong> {"untuk menyimpannya di sini!"}
             </p>
             <Button3D variant="primary" size="md" onClick={() => navigate("/")}>
               {"Jelajahi Film"}
@@ -96,6 +96,7 @@ export default function MyList() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           className="grid-poster"
+          data-cinema-stagger
         >
           <AnimatePresence>
             {list.map((movie, i) => (

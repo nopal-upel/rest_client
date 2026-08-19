@@ -179,11 +179,9 @@ export default function Navbar() {
         left: 0,
         right: 0,
         zIndex: "var(--z-nav)",
-        background: "transparent",
-        backdropFilter: "blur(10px)",
-        WebkitBackdropFilter: "blur(10px)",
-        transition: "background 0.3s ease",
+        transition: "background 0.3s ease, backdrop-filter 0.3s ease, box-shadow 0.3s ease",
       }}
+      className={scrolled ? "glass-nav glass-nav-scrolled" : "glass-nav"}
     >
       <div
         style={{
@@ -193,7 +191,8 @@ export default function Navbar() {
           alignItems: "center",
           justifyContent: "space-between",
           padding: "0 2rem",
-          height: scrolled ? "60px" : "72px",
+          paddingTop: "env(safe-area-inset-top, 0px)",
+          height: scrolled ? "calc(60px + env(safe-area-inset-top, 0px))" : "calc(72px + env(safe-area-inset-top, 0px))",
           transition: "height 0.3s ease",
         }}
       >
@@ -207,9 +206,9 @@ export default function Navbar() {
               style={{
                 fontSize: "1.35rem",
                 fontWeight: 700,
-                color: "#F7F6EF",
+                color: "#FAF7F0",
                 letterSpacing: "-0.02em",
-                fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+                fontFamily: "'Playfair Display', Georgia, serif",
               }}
             >
               Plix
@@ -229,7 +228,7 @@ export default function Navbar() {
                     style={{
                       fontSize: "0.86rem",
                       fontWeight: isActive ? 700 : 500,
-                      color: isActive ? "#EFEEE6" : "#9BA19A",
+                      color: isActive ? "#FAF7F0" : "#8f8b84",
                       transition: "color 0.2s ease",
                       cursor: "pointer",
                     }}
@@ -244,7 +243,8 @@ export default function Navbar() {
                           right: 0,
                           height: 2,
                           borderRadius: 2,
-                          background: "#7C8B6F",
+                          background: "#e8b84b",
+                          boxShadow: "0 0 12px rgba(232,184,75,0.6)",
                         }}
                       />
                     )}
@@ -267,7 +267,7 @@ export default function Navbar() {
                   style={{
                     background: "none",
                     border: "none",
-                    color: "#9BA19A",
+                    color: "#8f8b84",
                     fontSize: "0.86rem",
                     fontWeight: 500,
                     cursor: "pointer",
@@ -278,7 +278,7 @@ export default function Navbar() {
                     fontFamily: "inherit",
                   }}
                 >
-                  {menu.label} <span style={{ fontSize: "0.6rem", color: "#7C8B6F" }}>▾</span>
+                  {menu.label} <span style={{ fontSize: "0.6rem", color: "#e8b84b" }}>▾</span>
                 </button>
                 <AnimatePresence>
                   {openMenu === menu.label && (
@@ -292,9 +292,9 @@ export default function Navbar() {
                         top: "calc(100% + 12px)",
                         left: 0,
                         minWidth: "220px",
-                        background: "linear-gradient(160deg, rgba(24,27,25,0.97) 0%, rgba(13,19,18,0.97) 100%)",
+                        background: "linear-gradient(160deg, rgba(14,14,21,0.97) 0%, rgba(10,10,15,0.97) 100%)",
                         backdropFilter: "blur(20px)",
-                        border: "1px solid rgba(176,180,160,0.2)",
+                        border: "1px solid rgba(232,184,75,0.18)",
                         borderRadius: "14px",
                         padding: "8px",
                         boxShadow: "0 24px 60px rgba(0,0,0,0.6)",
@@ -309,18 +309,18 @@ export default function Navbar() {
                             display: "block",
                             padding: "7px 12px",
                             borderRadius: "8px",
-                            color: "#C9CBC0",
+                            color: "#c9c5bc",
                             fontSize: "0.82rem",
                             textDecoration: "none",
                             transition: "background 0.15s ease, color 0.15s ease",
                           }}
                           onMouseEnter={(e) => {
-                            e.currentTarget.style.background = "rgba(124,139,111,0.16)";
-                            e.currentTarget.style.color = "#fff";
+                            e.currentTarget.style.background = "rgba(232,184,75,0.14)";
+                            e.currentTarget.style.color = "#f2d38a";
                           }}
                           onMouseLeave={(e) => {
                             e.currentTarget.style.background = "transparent";
-                            e.currentTarget.style.color = "#C9CBC0";
+                            e.currentTarget.style.color = "#c9c5bc";
                           }}
                         >
                           {item.label}
@@ -345,7 +345,7 @@ export default function Navbar() {
                   style={{
                     background: "none",
                     border: "none",
-                    color: "#9BA19A",
+                    color: "#8f8b84",
                     fontSize: "0.86rem",
                     fontWeight: 500,
                     cursor: "pointer",
@@ -356,7 +356,7 @@ export default function Navbar() {
                     fontFamily: "inherit",
                   }}
                 >
-                  Genre <span style={{ fontSize: "0.6rem", color: "#7C8B6F" }}>▾</span>
+                  Genre <span style={{ fontSize: "0.6rem", color: "#e8b84b" }}>▾</span>
                 </button>
                 <AnimatePresence>
                   {openMenu === "Genre" && (
@@ -370,9 +370,9 @@ export default function Navbar() {
                         top: "calc(100% + 12px)",
                         left: 0,
                         minWidth: "220px",
-                        background: "linear-gradient(160deg, rgba(24,27,25,0.97) 0%, rgba(13,19,18,0.97) 100%)",
+                        background: "linear-gradient(160deg, rgba(14,14,21,0.97) 0%, rgba(10,10,15,0.97) 100%)",
                         backdropFilter: "blur(20px)",
-                        border: "1px solid rgba(176,180,160,0.2)",
+                        border: "1px solid rgba(232,184,75,0.18)",
                         borderRadius: "14px",
                         padding: "8px",
                         boxShadow: "0 24px 60px rgba(0,0,0,0.6)",
@@ -387,18 +387,18 @@ export default function Navbar() {
                             display: "block",
                             padding: "7px 12px",
                             borderRadius: "8px",
-                            color: "#C9CBC0",
+                            color: "#c9c5bc",
                             fontSize: "0.82rem",
                             textDecoration: "none",
                             transition: "background 0.15s ease, color 0.15s ease",
                           }}
                           onMouseEnter={(e) => {
-                            e.currentTarget.style.background = "rgba(124,139,111,0.16)";
-                            e.currentTarget.style.color = "#fff";
+                            e.currentTarget.style.background = "rgba(232,184,75,0.14)";
+                            e.currentTarget.style.color = "#f2d38a";
                           }}
                           onMouseLeave={(e) => {
                             e.currentTarget.style.background = "transparent";
-                            e.currentTarget.style.color = "#C9CBC0";
+                            e.currentTarget.style.color = "#c9c5bc";
                           }}
                         >
                           {g.name}
@@ -427,15 +427,15 @@ export default function Navbar() {
                   padding: "8px 36px 8px 14px",
                   fontSize: "0.85rem",
                   borderRadius: "999px",
-                  border: "1px solid rgba(176,180,160,0.15)",
+                  border: "1px solid rgba(232,184,75,0.2)",
                   background: "transparent",
-                  color: "#F7F6EF",
+                  color: "#FAF7F0",
                   outline: "none",
                   width: "200px",
                   transition: "border 0.2s ease, box-shadow 0.2s ease, width 0.2s ease",
                 }}
-                onFocusCapture={(e) => { e.target.style.borderColor = "#7C8B6F"; e.target.style.width = "260px"; }}
-                onBlur={(e) => { e.target.style.borderColor = "rgba(176,180,160,0.15)"; e.target.style.width = "200px"; }}
+                onFocusCapture={(e) => { e.target.style.borderColor = "#e8b84b"; e.target.style.width = "260px"; }}
+                onBlur={(e) => { e.target.style.borderColor = "rgba(232,184,75,0.2)"; e.target.style.width = "200px"; }}
               />
               {searchLoading && (
                 <div style={{
@@ -445,7 +445,7 @@ export default function Navbar() {
                   transform: "translateY(-50%)",
                   width: "16px",
                   height: "16px",
-                  border: "2px solid #7C8B6F",
+                  border: "2px solid #e8b84b",
                   borderTopColor: "transparent",
                   borderRadius: "50%",
                   animation: "spin 0.8s linear infinite",
@@ -467,13 +467,13 @@ export default function Navbar() {
                     top: "calc(100% + 8px)",
                     left: 0,
                     right: 0,
-                    background: "linear-gradient(160deg, rgba(24,27,25,0.98) 0%, rgba(13,19,18,0.98) 100%)",
+                    background: "linear-gradient(160deg, rgba(14,14,21,0.98) 0%, rgba(10,10,15,0.98) 100%)",
                     backdropFilter: "blur(20px)",
-                    border: "1px solid rgba(176,180,160,0.2)",
+                    border: "1px solid rgba(232,184,75,0.18)",
                     borderRadius: "12px",
                     boxShadow: "0 24px 60px rgba(0,0,0,0.6)",
                     overflowY: "auto",
-                    maxHeight: "60vh",
+                    maxHeight: "min(60dvh, 420px)",
                     zIndex: 1000,
                   }}
                 >
@@ -489,12 +489,12 @@ export default function Navbar() {
                         padding: "8px 14px",
                         border: "none",
                         background: "transparent",
-                        color: "#F7F6EF",
+                        color: "#FAF7F0",
                         textAlign: "left",
                         cursor: "pointer",
                         transition: "background 0.15s ease",
                       }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = "rgba(124,139,111,0.12)"}
+                      onMouseEnter={(e) => e.currentTarget.style.background = "rgba(232,184,75,0.12)"}
                       onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
                     >
                       <img
@@ -506,7 +506,7 @@ export default function Navbar() {
                           objectFit: "cover",
                           borderRadius: "6px",
                           flexShrink: 0,
-                          background: "rgba(124,139,111,0.15)",
+                          background: "rgba(232,184,75,0.12)",
                         }}
                         onError={(e) => { e.currentTarget.src = fallbackImg(92, 138); }}
                       />
@@ -520,29 +520,29 @@ export default function Navbar() {
                         }}>
                           {item.title}
                         </div>
-                        <div style={{ fontSize: "0.72rem", color: "#8A8F80" }}>
+                        <div style={{ fontSize: "0.72rem", color: "#8f8b84" }}>
                           {item.year} {item.kind === "tv" && "• TV"}
                         </div>
                       </div>
                     </button>
                   ))}
-                  <div style={{ padding: "10px 14px", borderTop: "1px solid rgba(176,180,160,0.1)" }}>
+                  <div style={{ padding: "10px 14px", borderTop: "1px solid rgba(232,184,75,0.12)" }}>
                     <button
                       onClick={() => handleSearchSubmit({ preventDefault: () => {} })}
                       style={{
                         width: "100%",
                         padding: "10px",
                         borderRadius: "10px",
-                        border: "1px solid rgba(124,139,111,0.5)",
-                        background: "rgba(124,139,111,0.2)",
-                        color: "#F7F6EF",
+                        border: "1px solid rgba(232,184,75,0.5)",
+                        background: "rgba(232,184,75,0.14)",
+                        color: "#f2d38a",
                         fontSize: "0.85rem",
                         fontWeight: 700,
                         cursor: "pointer",
                         transition: "background 0.15s ease",
                       }}
-                      onMouseEnter={(e) => e.currentTarget.style.background = "rgba(124,139,111,0.35)"}
-                      onMouseLeave={(e) => e.currentTarget.style.background = "rgba(124,139,111,0.2)"}
+                      onMouseEnter={(e) => e.currentTarget.style.background = "rgba(232,184,75,0.28)"}
+                      onMouseLeave={(e) => e.currentTarget.style.background = "rgba(232,184,75,0.14)"}
                     >
                       Lihat Semua Hasil untuk "{searchQuery}"
                     </button>
@@ -560,7 +560,7 @@ export default function Navbar() {
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#B0B4A0",
+              color: "#e8b84b",
               fontWeight: 800,
               fontSize: "0.85rem",
             }}
@@ -577,7 +577,7 @@ export default function Navbar() {
               display: "none",
               background: "none",
               border: "none",
-              color: "#F7F6EF",
+              color: "#FAF7F0",
               fontSize: "1.4rem",
               cursor: "pointer",
               lineHeight: 1,
@@ -603,8 +603,12 @@ export default function Navbar() {
               top: "100%",
               left: 0,
               right: 0,
-              background: "linear-gradient(160deg, rgba(13,19,18,0.99) 0%, rgba(8,17,17,0.99) 100%)",
-              borderBottom: "1px solid rgba(176,180,160,0.15)",
+              maxHeight: "calc(100dvh - 90px)",
+              overflowY: "auto",
+              WebkitOverflowScrolling: "touch",
+              overscrollBehavior: "contain",
+              background: "linear-gradient(160deg, rgba(14,14,21,0.99) 0%, rgba(10,10,15,0.99) 100%)",
+              borderBottom: "1px solid rgba(232,184,75,0.15)",
               padding: "1rem 1.5rem 1.5rem",
               zIndex: "var(--z-nav)",
             }}
@@ -622,9 +626,9 @@ export default function Navbar() {
                   width: "100%",
                   padding: "10px 14px",
                   borderRadius: "999px",
-                  border: "1px solid rgba(176,180,160,0.2)",
-                  background: "rgba(124,139,111,0.1)",
-                  color: "#F7F6EF",
+                  border: "1px solid rgba(232,184,75,0.2)",
+                  background: "rgba(232,184,75,0.08)",
+                  color: "#FAF7F0",
                   fontSize: "0.9rem",
                   outline: "none",
                   boxSizing: "border-box",
@@ -637,20 +641,20 @@ export default function Navbar() {
                 to={l.to}
                 end={l.to === "/"}
                 onClick={() => setMenuOpen(false)}
-                style={{ display: "block", padding: "0.7rem 0", color: "#C9CBC0", textDecoration: "none", fontSize: "1rem", fontWeight: 600 }}
+                style={{ display: "block", padding: "0.7rem 0", color: "#c9c5bc", textDecoration: "none", fontSize: "1rem", fontWeight: 600 }}
               >
                 {l.label}
               </NavLink>
             ))}
             {CATEGORY_MENUS.map((menu) => (
-              <div key={menu.label} style={{ borderTop: "1px solid rgba(176,180,160,0.1)", marginTop: "0.5rem", paddingTop: "0.5rem" }}>
-                <div style={{ color: "#EFEEE6", fontSize: "0.9rem", fontWeight: 700, padding: "0.3rem 0" }}>{menu.label}</div>
+              <div key={menu.label} style={{ borderTop: "1px solid rgba(232,184,75,0.1)", marginTop: "0.5rem", paddingTop: "0.5rem" }}>
+                <div style={{ color: "#FAF7F0", fontSize: "0.9rem", fontWeight: 700, padding: "0.3rem 0" }}>{menu.label}</div>
                 {menu.items.map((item) => (
                   <Link
                     key={item.to}
                     to={item.to}
                     onClick={() => setMenuOpen(false)}
-                    style={{ display: "block", padding: "0.45rem 0", color: "#8A8F80", textDecoration: "none", fontSize: "0.9rem" }}
+                    style={{ display: "block", padding: "0.45rem 0", color: "#8f8b84", textDecoration: "none", fontSize: "0.9rem" }}
                   >
                     {item.label}
                   </Link>
@@ -658,13 +662,13 @@ export default function Navbar() {
               </div>
             ))}
             {genres.length > 0 && (
-              <div style={{ borderTop: "1px solid rgba(176,180,160,0.1)", marginTop: "0.5rem", paddingTop: "0.5rem" }}>
+              <div style={{ borderTop: "1px solid rgba(232,184,75,0.1)", marginTop: "0.5rem", paddingTop: "0.5rem" }}>
                 {genres.map((g) => (
                   <Link
                     key={g.id}
                     to={`/genre/${g.id}/${g.name}`}
                     onClick={() => setMenuOpen(false)}
-                    style={{ display: "block", padding: "0.55rem 0", color: "#8A8F80", textDecoration: "none", fontSize: "0.9rem" }}
+                    style={{ display: "block", padding: "0.55rem 0", color: "#8f8b84", textDecoration: "none", fontSize: "0.9rem" }}
                   >
                     {g.name}
                   </Link>

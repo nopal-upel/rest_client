@@ -33,13 +33,13 @@ export default function PersonDetail() {
 
   if (loading)
     return (
-      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1.5rem" }}>
+      <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1.5rem" }}>
         <div className="loader-3d">
           <div className="ring ring-1" />
           <div className="ring ring-2" />
           <div className="ring ring-3" />
         </div>
-        <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8A8F80", fontSize: "0.9rem" }}>
+        <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8f8b84", fontSize: "0.9rem" }}>
           {"Memuat profil..."}
         </motion.p>
       </div>
@@ -47,13 +47,13 @@ export default function PersonDetail() {
 
   if (!data)
     return (
-      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "#8A8F80" }}>
+      <div style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", color: "#8f8b84" }}>
         {"Data tidak ditemukan."}
       </div>
     );
 
   return (
-    <div style={{ minHeight: "100vh", color: "#F7F6EF", paddingTop: "6rem", paddingBottom: "4rem" }}>
+    <div style={{ minHeight: "100dvh", color: "#FAF7F0", paddingTop: "calc(6rem + env(safe-area-inset-top, 0px))", paddingBottom: "4rem" }}>
       <div className="app-container">
         <ScrollReveal variant="fromBottom">
           <div style={{ display: "flex", gap: "2rem", flexWrap: "wrap", marginBottom: "3rem" }}>
@@ -66,7 +66,7 @@ export default function PersonDetail() {
                 objectFit: "cover",
                 objectPosition: "top",
                 borderRadius: "16px",
-                background: "rgba(124,139,111,0.15)",
+                background: "rgba(232,184,75,0.15)",
                 flexShrink: 0,
               }}
             />
@@ -83,7 +83,7 @@ export default function PersonDetail() {
                   {data.biography}
                 </p>
               ) : (
-                <p style={{ color: "#8A8F80" }}>{"Tidak ada biografi."}</p>
+                <p style={{ color: "#8f8b84" }}>{"Tidak ada biografi."}</p>
               )}
             </div>
           </div>
@@ -97,7 +97,7 @@ export default function PersonDetail() {
                 <div key={`${m.kind}-${m.id}`}>
                   <MovieCard movie={m} kind={m.kind} />
                   {m.character && (
-                    <p style={{ fontSize: "0.7rem", color: "#8A8F80", margin: "4px 2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    <p style={{ fontSize: "0.7rem", color: "#8f8b84", margin: "4px 2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {m.character}
                     </p>
                   )}

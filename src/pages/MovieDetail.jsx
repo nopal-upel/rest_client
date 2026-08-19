@@ -30,10 +30,10 @@ function InfoBadge({ label, value, index }) {
         border: "none",
       }}
     >
-      <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "#8A8F80", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+      <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "#8f8b84", textTransform: "uppercase", letterSpacing: "0.06em" }}>
         {label}
       </span>
-      <span style={{ fontSize: "0.95rem", fontWeight: 700, color: "#F7F6EF" }}>{value}</span>
+      <span style={{ fontSize: "0.95rem", fontWeight: 700, color: "#FAF7F0" }}>{value}</span>
     </motion.div>
   );
 }
@@ -44,7 +44,7 @@ function DetailHero({ data, cover, trailer, isInList, toggleMyList, onPlay }) {
   const heroOpacity = useTransform(scrollYProgress, [0, 0.8], [1, 0]);
 
   return (
-    <div ref={heroRef} style={{ position: "relative", height: "75vh", overflow: "hidden" }}>
+    <div ref={heroRef} style={{ position: "relative", height: "75dvh", minHeight: "min(420px, 100dvh)", overflow: "hidden" }}>
       {/* Auto-putar cuplikan trailer sebagai background hero */}
       {trailer ? (
         <TrailerCover src={trailer} title={data.title} opacity={0.55} />
@@ -66,6 +66,7 @@ function DetailHero({ data, cover, trailer, isInList, toggleMyList, onPlay }) {
       <div className="hero-vignette-cinema" style={{ position: "absolute", inset: 0, zIndex: 2 }} />
 
       <motion.div
+        className="detail-hero-inner"
         style={{ position: "absolute", bottom: 0, left: 0, right: 0, padding: "2.5rem 3rem 2.5rem", zIndex: 20, opacity: heroOpacity }}
       >
         <motion.div
@@ -77,7 +78,7 @@ function DetailHero({ data, cover, trailer, isInList, toggleMyList, onPlay }) {
           <h1
             className="typography-display"
             style={{
-              color: "#F7F6EF",
+              color: "#FAF7F0",
               lineHeight: 1.1,
               marginBottom: "8px",
               textShadow: "0 4px 30px rgba(0,0,0,0.9)",
@@ -96,7 +97,7 @@ function DetailHero({ data, cover, trailer, isInList, toggleMyList, onPlay }) {
               variant="ghost"
               size="md"
               onClick={onPlay}
-              style={{ borderRadius: "999px", background: "transparent", border: "1px solid rgba(255,255,255,0.35)", color: "#F7F6EF" }}
+              style={{ borderRadius: "999px", background: "transparent", border: "1px solid rgba(255,255,255,0.35)", color: "#FAF7F0" }}
             >
               {"▶ Tonton Sekarang"}
             </Button3D>
@@ -168,13 +169,13 @@ export default function MovieDetail() {
 
   if (loading)
     return (
-      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1.5rem" }}>
+      <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1.5rem" }}>
         <div className="loader-3d">
           <div className="ring ring-1" />
           <div className="ring ring-2" />
           <div className="ring ring-3" />
         </div>
-        <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8A8F80", fontSize: "0.9rem" }}>
+        <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8f8b84", fontSize: "0.9rem" }}>
           {"Memuat detail film..."}
         </motion.p>
       </div>
@@ -182,12 +183,12 @@ export default function MovieDetail() {
 
   if (error && !data)
     return (
-      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1rem", color: "#8A8F80", padding: "2rem", textAlign: "center" }}>
+      <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "1rem", color: "#8f8b84", padding: "2rem", textAlign: "center" }}>
         <div style={{ fontSize: "1rem" }}>{"Gagal memuat detail film."}</div>
         <div style={{ fontSize: "0.8rem", opacity: 0.7 }}>{error}</div>
         <button
           onClick={() => window.location.reload()}
-          style={{ marginTop: "0.5rem", padding: "10px 24px", borderRadius: "10px", background: "#7C8B6F", color: "#081111", fontWeight: 700, border: "none", cursor: "pointer" }}
+          style={{ marginTop: "0.5rem", padding: "10px 24px", borderRadius: "10px", background: "#e8b84b", color: "#0a0a0f", fontWeight: 700, border: "none", cursor: "pointer" }}
         >
           {"Coba lagi"}
         </button>
@@ -196,7 +197,7 @@ export default function MovieDetail() {
 
   if (!data)
     return (
-      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", color: "#8A8F80" }}>
+      <div style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", color: "#8f8b84" }}>
         {"Data tidak ditemukan."}
       </div>
     );
@@ -205,10 +206,10 @@ export default function MovieDetail() {
   const trailer = getTrailerEmbed(data);
 
   return (
-    <div style={{ minHeight: "100vh", color: "#F7F6EF" }}>
+    <div style={{ minHeight: "100dvh", color: "#FAF7F0" }}>
       {playerOpen ? (
         <div style={{ position: "relative", width: "100%", aspectRatio: "16/9", background: "#000", zIndex: 100 }}>
-          <Suspense fallback={<div style={{ width: "100%", aspectRatio: "16/9", display: "flex", alignItems: "center", justifyContent: "center", color: "#8A8F80", fontSize: "0.9rem" }}>{"Memuat player..."}</div>}>
+          <Suspense fallback={<div style={{ width: "100%", aspectRatio: "16/9", display: "flex", alignItems: "center", justifyContent: "center", color: "#8f8b84", fontSize: "0.9rem" }}>{"Memuat player..."}</div>}>
             <StreamPlayer movieId={data.id} imdbId={data.imdb_id} title={data.title} year={data.year} posterPath={data.poster_path} />
           </Suspense>
         </div>
@@ -250,7 +251,7 @@ export default function MovieDetail() {
               ) : null}
 
               <div style={{ marginTop: "1.5rem" }}>
-                <p style={{ fontSize: "0.75rem", fontWeight: 700, color: "#8A8F80", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "10px" }}>
+                <p style={{ fontSize: "0.75rem", fontWeight: 700, color: "#8f8b84", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "10px" }}>
                   {"Genre"}
                 </p>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
@@ -264,7 +265,7 @@ export default function MovieDetail() {
 
               {data.mdl?.mdl_tags?.length > 0 && (
                 <div style={{ marginTop: "1.5rem" }}>
-                  <p style={{ fontSize: "0.75rem", fontWeight: 700, color: "#8A8F80", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "10px" }}>
+                  <p style={{ fontSize: "0.75rem", fontWeight: 700, color: "#8f8b84", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "10px" }}>
                     {"MDL Tags"}
                   </p>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
@@ -279,7 +280,7 @@ export default function MovieDetail() {
 
               {Array.isArray(data.naver_news) && data.naver_news.length > 0 && (
                 <div style={{ marginTop: "1.5rem" }}>
-                  <p style={{ fontSize: "0.75rem", fontWeight: 700, color: "#8A8F80", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "10px" }}>
+                  <p style={{ fontSize: "0.75rem", fontWeight: 700, color: "#8f8b84", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "10px" }}>
                     {"Buzz Lokal Korea (Naver)"}
                   </p>
                   <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -348,13 +349,13 @@ export default function MovieDetail() {
                       style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "top" }}
                       loading="lazy"
                     />
-                    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(8,17,17,0.9) 0%, transparent 60%)" }} />
+                    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(10,10,15,0.9) 0%, transparent 60%)" }} />
                   </div>
                   <div style={{ padding: "8px", textAlign: "center", background: "transparent" }}>
                     <p style={{ fontSize: "0.78rem", fontWeight: 700, color: "#F4F2EB", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {c.name || "Unknown"}
                     </p>
-                    <p style={{ fontSize: "0.68rem", color: "#8A8F80", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: "2px" }}>
+                    <p style={{ fontSize: "0.68rem", color: "#8f8b84", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", marginTop: "2px" }}>
                       {c.character}
                     </p>
                   </div>
@@ -397,7 +398,7 @@ export default function MovieDetail() {
             style={{
               width: "100%",
               maxWidth: "900px",
-              maxHeight: "85vh",
+              maxHeight: "85dvh",
               overflowY: "auto",
               background: "#0E1616",
               border: "1px solid rgba(255,255,255,0.1)",
@@ -414,15 +415,15 @@ export default function MovieDetail() {
                 />
               )}
               <div style={{ flex: 1 }}>
-                <h2 style={{ fontSize: "1.4rem", fontWeight: 800, color: "#F7F6EF", margin: 0 }}>{actor.name}</h2>
-                <p style={{ fontSize: "0.8rem", color: "#8A8F80", margin: "4px 0 0" }}>Film yang dibintangi</p>
+                <h2 style={{ fontSize: "1.4rem", fontWeight: 800, color: "#FAF7F0", margin: 0 }}>{actor.name}</h2>
+                <p style={{ fontSize: "0.8rem", color: "#8f8b84", margin: "4px 0 0" }}>Film yang dibintangi</p>
               </div>
               <button
                 onClick={() => setActor(null)}
                 style={{
                   background: "transparent",
                   border: "1px solid rgba(255,255,255,0.25)",
-                  color: "#F7F6EF",
+                  color: "#FAF7F0",
                   borderRadius: "50%",
                   width: "36px",
                   height: "36px",
@@ -436,9 +437,9 @@ export default function MovieDetail() {
             </div>
 
             {actorLoading ? (
-              <p style={{ color: "#8A8F80", textAlign: "center", padding: "2rem" }}>Memuat film...</p>
+              <p style={{ color: "#8f8b84", textAlign: "center", padding: "2rem" }}>Memuat film...</p>
             ) : actorMovies.length === 0 ? (
-              <p style={{ color: "#8A8F80", textAlign: "center", padding: "2rem" }}>Tidak ada film ditemukan.</p>
+              <p style={{ color: "#8f8b84", textAlign: "center", padding: "2rem" }}>Tidak ada film ditemukan.</p>
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(130px, 1fr))", gap: "1rem" }}>
                 {actorMovies.map((m) => (
@@ -455,7 +456,7 @@ export default function MovieDetail() {
                       <p style={{ fontSize: "0.75rem", fontWeight: 700, color: "#F4F2EB", margin: "8px 0 2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {m.title}
                       </p>
-                      <p style={{ fontSize: "0.68rem", color: "#8A8F80", margin: 0 }}>{m.year || "—"}</p>
+                      <p style={{ fontSize: "0.68rem", color: "#8f8b84", margin: 0 }}>{m.year || "—"}</p>
                     </div>
                   </Link>
                 ))}

@@ -20,20 +20,20 @@ export default class ErrorBoundary extends Component {
       return (
         <div
           style={{
-            minHeight: "100vh",
+            minHeight: "100dvh",
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
             gap: "1rem",
             background: "var(--bg-deep)",
-            color: "#F7F6EF",
+            color: "#FAF7F0",
             padding: "2rem",
             textAlign: "center",
           }}
         >
           <h1 style={{ fontSize: "1.6rem", fontWeight: 800, margin: 0 }}>Terjadi kesalahan</h1>
-          <p style={{ color: "#8A8F80", margin: 0 }}>Maaf, halaman ini gagal dimuat.</p>
+          <p style={{ color: "#8f8b84", margin: 0 }}>Maaf, halaman ini gagal dimuat.</p>
           <button
             onClick={() => {
               this.setState({ hasError: false });
@@ -43,9 +43,9 @@ export default class ErrorBoundary extends Component {
               marginTop: "0.5rem",
               padding: "0.6rem 1.6rem",
               borderRadius: "999px",
-              border: "1px solid rgba(124,139,111,0.5)",
-              background: "rgba(124,139,111,0.2)",
-              color: "#F7F6EF",
+              border: "1px solid rgba(232,184,75,0.5)",
+              background: "rgba(232,184,75,0.2)",
+              color: "#FAF7F0",
               fontWeight: 700,
               cursor: "pointer",
             }}

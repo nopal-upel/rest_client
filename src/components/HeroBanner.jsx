@@ -1,7 +1,7 @@
 // src/components/HeroBanner.jsx
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useScroll, useTransform } from "framer-motion";
 import { backdropUrl, fetchTrailer } from "../api/tmdb";
 import PlayerModal from "./PlayerModal";
 import TrailerCover from "./TrailerCover";
@@ -11,6 +11,17 @@ export default function HeroBanner({ movies }) {
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(null);
   const [trailers, setTrailers] = useState({});
+  const heroRef = useRef(null);
+
+  // Parallax depth: backdrop bergerak lebih lambat dari scroll
+  const { scrollYProgress } = useScroll({
+    target: heroRef,
+    offset: ["start start", "end start"],
+  });
+  const bgY = useTransform(scrollYProgress, [0, 1], ["0%", "22%"]);
+  const bgScale = useTransform(scrollYProgress, [0, 1], [1, 1.12]);
+  const contentY = useTransform(scrollYProgress, [0, 1], ["0%", "60%"]);
+  const contentOpacity = useTransform(scrollYProgress, [0, 0.7], [1, 0]);
 
   // Ambil cuplikan trailer YT untuk tiap film slide — paralel, tidak serial
   useEffect(() => {
@@ -41,7 +52,10 @@ export default function HeroBanner({ movies }) {
   const trailer = trailers[m.id];
 
   return (
-    <div style={{ position: "relative", height: "85vh", minHeight: "520px", overflow: "hidden" }}>
+    <div
+      ref={heroRef}
+      style={{ position: "relative", height: "85dvh", minHeight: "min(520px, 90dvh)", overflow: "hidden" }}
+    >
       <AnimatePresence mode="wait">
         <motion.div
           key={m.id}
@@ -51,53 +65,64 @@ export default function HeroBanner({ movies }) {
           transition={{ duration: 0.9 }}
           style={{ position: "absolute", inset: 0 }}
         >
-          {/* Cuplikan trailer YT — clean & full, fallback foto jika belum siap */}
-          {trailer ? (
-            <TrailerCover src={trailer} title={m.title} />
-          ) : (
-            <img
-              src={backdrop}
-              alt={m.title}
-              style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "top" }}
-            />
-          )}
-          {/* Movie Gather olive-moss vignette + fades */}
+          {/* Parallax layer — poster bergerak saat scroll */}
+          <motion.div
+            className="hero-parallax"
+            style={{ position: "absolute", inset: "-6% 0", y: bgY, scale: bgScale }}
+          >
+            {trailer ? (
+              <TrailerCover src={trailer} title={m.title} />
+            ) : (
+              <img
+                src={backdrop}
+                alt={m.title}
+                style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "top" }}
+              />
+            )}
+          </motion.div>
+          {/* Vignette + fades */}
           <div
             style={{
               position: "absolute",
               inset: 0,
               background:
-                "linear-gradient(180deg, rgba(8,17,17,0.45) 0%, rgba(39,43,32,0.15) 40%, rgba(8,17,17,0.82) 75%, #081111 100%)",
+                "linear-gradient(180deg, rgba(10,10,15,0.5) 0%, rgba(10,10,15,0.15) 40%, rgba(10,10,15,0.85) 75%, #0a0a0f 100%)",
             }}
           />
           <div className="hero-vignette-cinema" style={{ position: "absolute", inset: 0 }} />
+          {/* Film grain — subtle noise biar cinematic */}
+          <div className="hero-grain" aria-hidden="true" style={{ position: "absolute", inset: 0 }} />
         </motion.div>
       </AnimatePresence>
 
-      {/* Content */}
+      {/* Content — parallax lebih cepat, fade out saat scroll */}
       <motion.div
         key={`content-${m.id}`}
         initial={{ opacity: 0, y: 30 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.8, delay: 0.2 }}
+        className="hero-content"
         style={{
           position: "absolute",
-          bottom: "22%",
+          bottom: "20%",
           left: 0,
           right: 0,
           maxWidth: "1400px",
           margin: "0 auto",
           padding: "0 2rem",
           zIndex: 5,
+          y: contentY,
+          opacity: contentOpacity,
         }}
       >
         <div style={{ maxWidth: "560px" }}>
           <h1
             className="typography-display"
+            data-hero-split={m.title}
             style={{
-              color: "#F7F6EF",
-              marginBottom: "12px",
-              textShadow: "0 2px 20px rgba(0,0,0,0.6)",
+              color: "#FAF7F0",
+              marginBottom: "14px",
+              textShadow: "0 2px 24px rgba(0,0,0,0.7)",
             }}
           >
             {m.title}
@@ -108,7 +133,7 @@ export default function HeroBanner({ movies }) {
                 ★ {(m.vote_average ?? 0).toFixed(1)}
               </span>
             )}
-            {m.year && <span style={{ color: "#A7A99E", fontSize: "0.9rem" }}>{m.year}</span>}
+            {m.year && <span style={{ color: "#8f8b84", fontSize: "0.9rem" }}>{m.year}</span>}
             {m.genres?.slice(0, 3).map((g) => (
               <span key={g.id} className="genre-pill-cinema" style={{ fontSize: "0.8rem" }}>
                 {g.name}
@@ -118,7 +143,7 @@ export default function HeroBanner({ movies }) {
           {m.overview && (
             <p
               style={{
-                color: "#C9CBC0",
+                color: "#c9c5bc",
                 fontSize: "0.95rem",
                 lineHeight: 1.6,
                 marginBottom: "1.5rem",
@@ -135,45 +160,33 @@ export default function HeroBanner({ movies }) {
 
           <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
             <motion.button
-              whileHover={{ scale: 1.06, y: -2 }}
+              whileHover={{ scale: 1.05, y: -2 }}
               whileTap={{ scale: 0.94 }}
               onClick={() => setPlaying(m)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "9px",
-                padding: "0.72rem 2rem",
-                borderRadius: "999px",
-                border: "1px solid rgba(255,255,255,0.35)",
-                background: "transparent",
-                color: "#F7F6EF",
-                fontWeight: 700,
-                fontSize: "0.95rem",
-                cursor: "pointer",
-              }}
+              className="play-btn"
             >
-              <span style={{ display: "flex", width: "26px", height: "26px", borderRadius: "50%", background: "rgba(255,255,255,0.25)", alignItems: "center", justifyContent: "center", fontSize: "0.65rem" }}>▶</span>
+              <span
+                style={{
+                  display: "flex",
+                  width: "26px",
+                  height: "26px",
+                  borderRadius: "50%",
+                  background: "rgba(232,184,75,0.25)",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "0.65rem",
+                  color: "#f2d38a",
+                }}
+              >
+                ▶
+              </span>
               {"Putar"}
             </motion.button>
             <motion.button
-              whileHover={{ scale: 1.06, y: -2 }}
+              whileHover={{ scale: 1.05, y: -2 }}
               whileTap={{ scale: 0.94 }}
               onClick={() => navigate(`/movie/${m.id}`)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "9px",
-                padding: "0.75rem 1.7rem",
-                borderRadius: "999px",
-                border: "1px solid rgba(255,255,255,0.25)",
-                background: "rgba(24,27,25,0.55)",
-                backdropFilter: "blur(14px)",
-                WebkitBackdropFilter: "blur(14px)",
-                color: "#EFEEE6",
-                fontWeight: 700,
-                fontSize: "0.95rem",
-                cursor: "pointer",
-              }}
+              className="btn-glass"
             >
               {"Info Lainnya"}
             </motion.button>
@@ -181,7 +194,7 @@ export default function HeroBanner({ movies }) {
         </div>
       </motion.div>
 
-      {/* Dots — Movie Gather: kiri-bawah */}
+      {/* Dots — kiri-bawah */}
       {movies.length > 1 && (
         <div
           style={{
@@ -203,7 +216,7 @@ export default function HeroBanner({ movies }) {
                 height: "3px",
                 borderRadius: "2px",
                 border: "none",
-                background: i === idx ? "#B0B4A0" : "rgba(255,255,255,0.3)",
+                background: i === idx ? "#e8b84b" : "rgba(255,255,255,0.25)",
                 cursor: "pointer",
                 transition: "all 0.3s ease",
               }}

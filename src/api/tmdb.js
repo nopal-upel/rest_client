@@ -38,7 +38,7 @@ export const backdropUrl = (p) => (p ? `${IMG_BG}${p}` : null);
 export const fallbackImg = (w = 300, h = 450, text = "?") =>
   "data:image/svg+xml;charset=utf-8," +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '"><rect width="100%" height="100%" fill="#12140f"/><text x="50%" y="50%" font-family="sans-serif" font-size="' + Math.round(w / 4) + '" fill="#7C8B6F" text-anchor="middle" dominant-baseline="middle">' + text + "</text></svg>"
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '"><rect width="100%" height="100%" fill="#12121a"/><text x="50%" y="50%" font-family="sans-serif" font-size="' + Math.round(w / 4) + '" fill="#e8b84b" text-anchor="middle" dominant-baseline="middle">' + text + "</text></svg>"
   );
 
 /* ── Discovery / Trending ─────────────────────── */
