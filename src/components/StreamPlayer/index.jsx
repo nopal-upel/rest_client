@@ -1,7 +1,7 @@
 // src/components/StreamPlayer/index.jsx — Orchestrator
 // Wires useVideoStream + useSubtitles into the player UI.
 // Logic lives in hooks; presentational pieces in PlayerControls/SubtitleOverlay.
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import useVideoStream from "./useVideoStream";
 import useSubtitles from "./useSubtitles";
 import PlayerControls from "./PlayerControls";
@@ -11,6 +11,7 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
   // Bridge: useVideoStream (playback) needs subtitle APIs, useSubtitles needs
   // video state — both go through this ref to avoid circular hook dependencies.
   const subsRef = useRef(null);
+  const [reported, setReported] = useState(false);
 
   const video = useVideoStream({ movieId, imdbId, title, year, type, season, episode, onError, subsRef, posterPath });
   const subs = useSubtitles({
@@ -60,7 +61,40 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
           }}
         >
           {status === "error" ? (
-            <p style={{ color: "#f87171", fontSize: "0.95rem", maxWidth: "420px", textAlign: "center" }}>{msg}</p>
+            <>
+              <p style={{ color: "#f87171", fontSize: "0.95rem", maxWidth: "420px", textAlign: "center" }}>{msg}</p>
+              <button
+                onClick={async () => {
+                  try {
+                    await fetch("/api/request-movie", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        tmdb_id: movieId,
+                        type,
+                        imdb_id: imdbId || "",
+                        title: title || "",
+                        year: year || null,
+                      }),
+                    });
+                    setReported(true);
+                  } catch { /* offline — abaikan */ }
+                }}
+                disabled={reported}
+                style={{
+                  padding: "10px 20px",
+                  borderRadius: "8px",
+                  border: "1px solid rgba(232,184,75,0.4)",
+                  background: "rgba(232,184,75,0.12)",
+                  color: "#f2d38a",
+                  fontSize: "0.85rem",
+                  cursor: reported ? "default" : "pointer",
+                  opacity: reported ? 0.6 : 1,
+                }}
+              >
+                {reported ? "✓ Terima kasih, sudah dilaporkan" : "Laporkan Film Ini"}
+              </button>
+            </>
           ) : (
             <>
               <div

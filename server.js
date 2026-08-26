@@ -12,7 +12,9 @@ import mongoose from "mongoose";
 import { connectDb, isDbReady } from "./server/db.js";
 import { Media } from "./server/models/Media.js";
 import { EventLog } from "./server/models/EventLog.js";
+import { RequestedMovie } from "./server/models/RequestedMovie.js";
 import { getAggregatedMedia } from "./server/services/aggregator.js";
+import { getAggregatedStreamSources, getLegacyStreamSource } from "./server/services/streamAggregator.js";
 import { startCron, syncTrendingDrakor } from "./server/cron/syncTrending.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -159,6 +161,7 @@ app.use((req, res, next) => {
 
 // JSON body for POST APIs
 app.use("/api/events", express.json({ limit: "16kb" }));
+app.use("/api/request-movie", express.json({ limit: "16kb" }));
 app.use("/api/translate", express.json({ limit: "64kb" }));
 
 // ── Events API (analytics → MongoDB, fallback in-memory saat DB mati) ──
@@ -191,6 +194,58 @@ app.get("/api/events", async (req, res) => {
   } catch { /* DB error → fallback in-memory */ }
   const list = q ? events.filter((e) => e.type === q) : events;
   res.json({ count: list.length, events: list.slice(-100) });
+});
+
+// ── Requested movies API (film yang dilaporkan user: stream tidak tersedia) ──
+const requestedMovies = new Map(); // fallback in-memory saat DB mati
+app.post("/api/request-movie", rateLimit({ max: 30, label: "request-movie" }), async (req, res) => {
+  const { tmdb_id, type, imdb_id, title, year } = req.body || {};
+  const id = Number(tmdb_id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: "tmdb_id wajib integer positif" });
+  }
+  const doc = {
+    tmdb_id: id,
+    type: type === "tv" ? "tv" : "movie",
+    imdb_id: typeof imdb_id === "string" ? imdb_id.slice(0, 32) : "",
+    title: typeof title === "string" ? title.slice(0, 255) : "",
+    year: Number.isInteger(Number(year)) ? Number(year) : null,
+  };
+  if (isDbReady()) {
+    try {
+      await RequestedMovie.findOneAndUpdate(
+        { tmdb_id: id },
+        {
+          $set: { last_requested_at: new Date() },
+          $setOnInsert: { ...doc },
+          $inc: { count: 1 },
+        },
+        { upsert: true, new: true }
+      );
+      return res.status(204).end();
+    } catch { /* DB error → fallback in-memory */ }
+  }
+  const prev = requestedMovies.get(id);
+  requestedMovies.set(id, {
+    tmdb_id: id,
+    type: doc.type,
+    imdb_id: doc.imdb_id || prev?.imdb_id || "",
+    title: doc.title || prev?.title || "",
+    year: doc.year ?? prev?.year ?? null,
+    count: (prev?.count || 0) + 1,
+    last_requested_at: new Date(),
+  });
+  res.status(204).end();
+});
+app.get("/api/request-movie", async (req, res) => {
+  try {
+    if (isDbReady()) {
+      const list = await RequestedMovie.find().sort({ count: -1, last_requested_at: -1 }).limit(100).lean();
+      return res.json({ count: list.length, movies: list });
+    }
+  } catch { /* DB error → fallback in-memory */ }
+  const list = [...requestedMovies.values()].sort((a, b) => b.count - a.count).slice(0, 100);
+  res.json({ count: list.length, movies: list });
 });
 
 // ── Aggregator: /api/media/:type/:id — Redis L2 → MongoDB L1 → TMDB live ──
@@ -332,24 +387,25 @@ app.use(
   })
 );
 
-// ── vidsrcme stream source (BFF) — client tidak pernah langsung ke vidsrcme ──
-// fetch upstream dengan User-Agent desktop, strip Origin/Referer, timeout 15s.
-// Rewrite wasm_url → /api/wasm agar fetch WASM juga lewat proxy (bypass CORS).
-const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
-async function fetchJson(url, { timeoutMs = 15_000 } = {}) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+// ── Multi-source stream aggregator (BFF) — AI selects best source ──
+
+// CDN token cache — generate.php rate-limit ~1 req/menit (429 HTML), JWT berlaku 4 jam.
+// Diambil sekali di server, dipakai semua client sampai mendekati expiry.
+let cdnTok = { v: "", exp: 0 };
+async function getCdnToken() {
+  if (cdnTok.v && Date.now() < cdnTok.exp) return cdnTok.v;
+  const r = await fetch("https://opalescentoblivion.space/generate.php");
+  const t = (await r.text()).trim();
+  if (!r.ok || !/^[A-Za-z0-9_-]+\./.test(t)) throw new Error(`token upstream ${r.status}`);
+  let exp = Date.now() + 30 * 60_000; // fallback bila exp JWT tak terbaca
   try {
-    const r = await fetch(url, {
-      headers: { "User-Agent": UA, Accept: "application/json" },
-      signal: ctrl.signal,
-    });
-    if (!r.ok) throw new Error(`upstream ${r.status}`);
-    return await r.json();
-  } finally {
-    clearTimeout(t);
-  }
+    const p = JSON.parse(Buffer.from(t.split(".")[1], "base64").toString());
+    if (p.exp) exp = p.exp * 1000 - 300_000; // pakai ulang 5 menit sebelum expiry
+  } catch { /* keep fallback */ }
+  cdnTok = { v: t, exp };
+  return t;
 }
+
 app.get(
   "/api/stream-source",
   rateLimit({ windowMs: 60_000, max: 60, label: "stream" }),
@@ -360,18 +416,44 @@ app.get(
         return res.status(400).json({ error: "type wajib movie|tv" });
       }
       if (!imdb && !tmdb) return res.status(400).json({ error: "imdb atau tmdb wajib" });
-      const qs = new URLSearchParams();
-      qs.set("type", type);
-      if (imdb) qs.set("imdb", imdb);
-      if (tmdb) qs.set("tmdb", tmdb);
-      if (s) qs.set("s", s);
-      if (e) qs.set("e", e);
-      if (stream_urls !== undefined) qs.set("stream_urls", stream_urls);
-      const j = await fetchJson(`https://data.vidsrcme.ru/api.php?${qs}`);
-      if (j?.vs?.wasm_url) {
-        j.vs.wasm_url = `/api/wasm?u=${encodeURIComponent(j.vs.wasm_url)}`;
+
+      const aggregated = await getAggregatedStreamSources({
+        type,
+        imdb: imdb || undefined,
+        tmdb: tmdb ? Number(tmdb) : undefined,
+        season: s ? Number(s) : undefined,
+        episode: e ? Number(e) : undefined,
+      });
+
+      const result = await getLegacyStreamSource({
+        type,
+        imdb: imdb || undefined,
+        tmdb: tmdb ? Number(tmdb) : undefined,
+        season: s ? Number(s) : undefined,
+        episode: e ? Number(e) : undefined,
+      });
+
+      // Rewrite wasm_url for vidsrcme if present
+      if (result?.vs?.wasm_url) {
+        result.vs.wasm_url = `/api/wasm?u=${encodeURIComponent(result.vs.wasm_url)}`;
       }
-      res.json(j);
+
+      // Sertakan token CDN (cached 4 jam) — client tidak perlu panggil generate.php
+      try {
+        result.cdn_token = await getCdnToken();
+      } catch { /* tanpa token: client tetap coba URL apa adanya */ }
+
+      // Add AI selection metadata and all sources
+      result._ai = {
+        selectedProvider: aggregated.best?.provider,
+        quality: aggregated.best?.quality,
+        totalSources: aggregated.sources.length,
+      };
+      result._meta = {
+        allSources: aggregated.sources,
+      };
+
+      res.json(result);
     } catch (err) {
       res.status(502).json({ error: `Gagal ambil sumber stream (${err.message})` });
     }
@@ -391,7 +473,13 @@ app.get(
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 15_000);
       try {
-        const r = await fetch(u, { headers: { "User-Agent": UA }, signal: ctrl.signal });
+        const r = await fetch(u, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+          },
+          signal: ctrl.signal,
+        });
         if (!r.ok) throw new Error(`upstream ${r.status}`);
         const buf = Buffer.from(await r.arrayBuffer());
         res.setHeader("Content-Type", "application/wasm");

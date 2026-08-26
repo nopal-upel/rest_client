@@ -2,18 +2,21 @@
 // Fullscreen dikelola SATU tempat: tombol di bar kontrol StreamPlayer (area video saja).
 // Portal ke document.body: routes motion.div punya `perspective` → bikin stacking
 // context sendiri, jadi modal zIndex 100 gak pernah ngalahin Navbar zIndex 50.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { lazy, Suspense } from "react";
 
 const StreamPlayer = lazy(() => import("./StreamPlayer"));
+const EmbedPlayer = lazy(() => import("./EmbedPlayer"));
 
 export default function PlayerModal({ movieId, imdbId, title, year, onClose, movie, type = "movie", season, episode, posterPath }) {
   const mId = movieId ?? movie?.id;
   const mImdb = imdbId ?? movie?.imdb_id;
   const mTitle = title ?? movie?.title;
   const mYear = year ?? movie?.year;
+
+  const [tab, setTab] = useState("hls"); // hls | embed
 
   useEffect(() => {
     const onKey = (e) => {
@@ -64,7 +67,7 @@ export default function PlayerModal({ movieId, imdbId, title, year, onClose, mov
             boxShadow: "0 24px 80px rgba(0,0,0,0.8)",
           }}
         >
-          {/* Header: title + close */}
+          {/* Header: title + tabs + close */}
           <div
             style={{
               display: "flex",
@@ -87,25 +90,61 @@ export default function PlayerModal({ movieId, imdbId, title, year, onClose, mov
             >
               {mTitle || "Sedang Diputar"}
             </span>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Tutup pemutar"
-              style={{
-                background: "none",
-                border: "none",
-                color: "#fff",
-                fontSize: "1.2rem",
-                cursor: "pointer",
-                padding: "0 4px",
-                lineHeight: 1,
-              }}
-            >
-              ✕
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => setTab("hls")}
+                style={{
+                  background: tab === "hls" ? "rgba(232,184,75,0.16)" : "none",
+                  border: "1px solid rgba(255,255,255,0.18)",
+                  color: tab === "hls" ? "#f2d38a" : "#999",
+                  borderRadius: 999,
+                  padding: "4px 12px",
+                  fontSize: "0.72rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                HLS
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("embed")}
+                title="Multi-source embed + AI picker"
+                style={{
+                  background: tab === "embed" ? "rgba(232,184,75,0.16)" : "none",
+                  border: "1px solid rgba(255,255,255,0.18)",
+                  color: tab === "embed" ? "#f2d38a" : "#999",
+                  borderRadius: 999,
+                  padding: "4px 12px",
+                  fontSize: "0.72rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                🤖 Multi-Source
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Tutup pemutar"
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "#fff",
+                  fontSize: "1.2rem",
+                  cursor: "pointer",
+                  padding: "0 4px",
+                  lineHeight: 1,
+                }}
+              >
+                ✕
+              </button>
+            </div>
           </div>
 
           {/* Player — fullscreen ada di bar kontrol StreamPlayer (satu lokasi) */}
+          {tab === "hls" ? (
           <div
             style={{
               position: "relative",
@@ -117,6 +156,11 @@ export default function PlayerModal({ movieId, imdbId, title, year, onClose, mov
               <StreamPlayer movieId={mId} imdbId={mImdb} title={mTitle} year={mYear} type={type} season={season} episode={episode} posterPath={posterPath ?? movie?.poster_path} />
             </Suspense>
           </div>
+          ) : (
+          <Suspense fallback={<div style={{ width: "100%", aspectRatio: "16/9", display: "flex", alignItems: "center", justifyContent: "center", color: "#8f8b84", fontSize: "0.9rem" }}>{"Memuat player..."}</div>}>
+            <EmbedPlayer tmdbId={mId} imdbId={mImdb} mediaType={type} season={season} episode={episode} title={mTitle} />
+          </Suspense>
+          )}
 
           <p
             style={{

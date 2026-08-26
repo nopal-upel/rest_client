@@ -7,6 +7,7 @@ import ScrollReveal from "../components/ScrollReveal";
 import { lazy, Suspense } from "react";
 
 const StreamPlayer = lazy(() => import("../components/StreamPlayer"));
+const EmbedPlayer = lazy(() => import("../components/EmbedPlayer"));
 import SectionTitle from "../components/SectionTitle";
 import Button3D from "../components/Button3D";
 import MovieCard from "../components/MovieCard";
@@ -210,7 +211,7 @@ export default function MovieDetail() {
       {playerOpen ? (
         <div style={{ position: "relative", width: "100%", aspectRatio: "16/9", background: "#000", zIndex: 100 }}>
           <Suspense fallback={<div style={{ width: "100%", aspectRatio: "16/9", display: "flex", alignItems: "center", justifyContent: "center", color: "#8f8b84", fontSize: "0.9rem" }}>{"Memuat player..."}</div>}>
-            <StreamPlayer movieId={data.id} imdbId={data.imdb_id} title={data.title} year={data.year} posterPath={data.poster_path} />
+            <EmbedPlayer tmdbId={data.id} imdbId={data.imdb_id} mediaType="movie" title={data.title} />
           </Suspense>
         </div>
       ) : (

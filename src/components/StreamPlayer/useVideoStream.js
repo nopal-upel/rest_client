@@ -1,5 +1,4 @@
-// useVideoStream.js — Stream playback logic (vidsrcme source + HLS + controls state)
-// Extracted from StreamPlayer.jsx (Task 3). No behavior changes.
+// useVideoStream.js — Stream playback logic (multi-source + HLS + controls state)
 import { useEffect, useRef, useState, useCallback } from "react";
 import Hls from "hls.js";
 import { track } from "../../lib/track";
@@ -15,6 +14,7 @@ function b64uBytes(s) {
   return u8;
 }
 async function decryptStreams(enc, wasmUrl) {
+  if (!enc || !wasmUrl) return [];
   const wasm = await (await fetch(wasmUrl)).arrayBuffer();
   const { instance } = await WebAssembly.instantiate(wasm, {});
   const ex = instance.exports;
@@ -26,20 +26,15 @@ async function decryptStreams(enc, wasmUrl) {
     .split("\n").filter(Boolean);
 }
 
-// Detect source quality from vidsrcme file_name
+// Detect source quality from filename
 function detectSource(fileName) {
   const f = (fileName || "").toLowerCase();
   if (/hdts|telesync/.test(f)) return { code: "HDTS", label: "HDTS", color: "#fb923c" };
-  if (
-    /camrip|hdcam|hd[-.]cam|cam\./.test(f) ||
-    (/(^|[.-])ts([.-]|$)/.test(f) && !/yts/.test(f)) ||
-    /(^|[.-])hc([.-]|$)/.test(f) ||
-    /workprint|dvdscr|screener|r5\b/.test(f)
-  ) return { code: "CAM", label: "CAM", color: "#f87171" };
+  if (/camrip|hdcam|hd[-.]cam|cam\.|workprint|dvdscr|screener|r5\b/.test(f)) return { code: "CAM", label: "CAM", color: "#f87171" };
   if (/hdrip/.test(f)) return { code: "HDTS", label: "HDTS", color: "#fb923c" };
   if (/(bluray|bdrip|brrip|web-?dl|webrip|2160p|4k|1080p|720p)/.test(f)) return { code: "HD", label: "HD", color: "#4ade80" };
   if (/(dvdrip|hdtv|dvd|scr|screener)/.test(f)) return { code: "SD", label: "SD", color: "#94a3b8" };
-  return null;
+  return { code: "UNKNOWN", label: "Unknown", color: "#6b7280" };
 }
 
 /* ---------- hls.js loader that routes CDN through the local proxy ---------- */
@@ -61,13 +56,72 @@ function makeProxyLoader() {
   };
 }
 
+// Try to play a direct HLS URL or embed iframe URL
+async function tryPlaySource(video, hlsRef, source, makeProxyLoader) {
+  const url = source.url;
+  
+  // If it's an embed iframe URL, we need to load it in an iframe
+  // For now, we only support direct HLS/m3u8 URLs
+  if (url.includes(".m3u8") || url.includes(".mpd") || url.includes("manifest")) {
+    return await playHls(video, hlsRef, url, makeProxyLoader);
+  }
+  
+  // For embed URLs, we'd need to load in iframe - skip for now
+  throw new Error("Embed URLs not yet supported in player");
+}
+
+function playHls(video, hlsRef, master, makeProxyLoader) {
+  return new Promise((resolve, reject) => {
+    if (Hls.isSupported()) {
+      const hls = new Hls({
+        loader: makeProxyLoader(),
+        enableWorker: false,
+        maxBufferLength: 60,
+        maxMaxBufferLength: 120,
+        maxBufferSize: 60 * 1024 * 1024,
+        backBufferLength: 30,
+        nudgeOffset: 0.1,
+        nudgeMaxRetry: 5,
+        manifestLoadingMaxRetry: 4,
+        manifestLoadingRetryDelay: 1000,
+        manifestLoadingMaxRetryTimeout: 16000,
+        levelLoadingMaxRetry: 4,
+        levelLoadingRetryDelay: 1000,
+        fragLoadingMaxRetry: 6,
+        fragLoadingRetryDelay: 1000,
+        fragLoadingMaxRetryTimeout: 16000,
+      });
+      hlsRef.current = hls;
+      hls.loadSource(master);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        video.play().catch(() => {});
+        resolve();
+      });
+      hls.on(Hls.Events.ERROR, (_, data) => {
+        if (data.fatal && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          reject(new Error("Network error"));
+        }
+      });
+    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+      video.src = master;
+      video.play().catch(() => {});
+      resolve();
+    } else {
+      reject(new Error("HLS tidak didukung browser ini."));
+    }
+  });
+}
+
 export default function useVideoStream({ movieId, imdbId, title, year, type = "movie", season, episode, onError, subsRef, posterPath }) {
   const videoRef = useRef(null);
   const fsRef = useRef(null);
   const hlsRef = useRef(null);
-  const lastSavedRef = useRef(0); // resume-position throttle
+  const lastSavedRef = useRef(0);
   const sourceTagRef = useRef(null);
   const ctlTimer = useRef(null);
+  const currentSourceIndex = useRef(0);
+  const allSources = useRef([]);
 
   const [status, setStatus] = useState("loading");
   const [msg, setMsg] = useState("Menyiapkan pemutar…");
@@ -75,7 +129,6 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
   const [levels, setLevels] = useState([]);
   const [quality, setQuality] = useState("auto");
   const [qOpen, setQOpen] = useState(false);
-  // ── custom controls state ──
   const [playing, setPlaying] = useState(false);
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
@@ -84,8 +137,9 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
   const [ctl, setCtl] = useState(true);
   const [isFs, setIsFs] = useState(false);
   const [isPip, setIsPip] = useState(false);
-  // ── buffering state ──
   const [isBuffering, setIsBuffering] = useState(false);
+  const [currentProvider, setCurrentProvider] = useState(null);
+  const [aiInfo, setAiInfo] = useState(null);
 
   const mImdb = imdbId;
   const mTmdb = movieId;
@@ -102,7 +156,7 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
     return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
   }, []);
 
-  // ── main load effect: source fetch → decrypt → HLS → resume → recheck ──
+  // ── main load effect: fetch all sources → try each in AI-selected order ──
   useEffect(() => {
     let cancelled = false;
 
@@ -111,46 +165,119 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
         const q = mImdb ? `imdb=${mImdb}` : `tmdb=${mTmdb}`;
         const tvq = type === "tv" ? `&s=${season}&e=${episode}` : "";
         const j = await (await fetch(`${API}?type=${type}&${q}${tvq}&stream_urls`)).json();
-        if (!j?.data?.stream_urls) throw new Error("Stream tidak ditemukan untuk judul ini.");
-        const urls = await decryptStreams(j.data.stream_urls, j.vs.wasm_url);
-        if (!urls.length) throw new Error("Gagal mendekripsi sumber stream.");
-        const tag = detectSource(j.data.file_name);
-        if (tag) setTag(tag);
+        
+        if (!j?.data?.stream_urls) throw new Error("Film ini belum tersedia di layanan streaming kami.");
+        
+        // Parse AI metadata
+        if (j._ai) {
+          setAiInfo(j._ai);
+        }
 
-        for (const raw of urls) {
-          if (cancelled) return;
-          try {
-            const u = new URL(raw);
-            const tok = (await (await fetch(`/api/cdn/generate.php`)).text()).trim();
-            if (!tok) continue;
-            const master = `${u.origin}${u.pathname}?token=${encodeURIComponent(tok)}`;
-            await startHls(master);
-            setStatus("ready");
-            track("stream_start", { id: mImdb || mTmdb, type, host: new URL(raw).host });
-            // Resume: lanjut dari posisi tersimpan (>30s lalu, <5s sebelum akhir)
+        // Build source list from all available providers
+        const sources = [];
+        
+        // Primary source (vidsrcme decrypted URLs) — legacy response may already
+        // contain plaintext URLs when the best source isn't vidsrcme
+        if (j.data.stream_urls) {
+          const enc = String(j.data.stream_urls);
+          const urls = /^https?:\/\//im.test(enc)
+            ? enc.split("\n").filter(Boolean)
+            : await decryptStreams(enc, j.vs?.wasm_url);
+          // Token dari server (cached 4 jam) — hindari 429 generate.php di browser
+          const tok = typeof j.cdn_token === "string" ? j.cdn_token : "";
+          for (const raw of urls) {
             try {
-              const saved = +(localStorage.getItem(`upel:resume:${mImdb || mTmdb || ""}`) || 0);
-              const v = videoRef.current;
-              if (saved > 30 && v && (!v.duration || saved < v.duration - 5)) {
-                v.currentTime = saved;
-                subsRef.current?.flashSubNote?.(`Melanjutkan dari ${fmt(saved)}`);
-              }
-            } catch { /* ignore */ }
-            const realImdb = j.data.imdb_id || mImdb;
-            if (realImdb) subsRef.current?.loadSubsWithRetry?.(realImdb);
-            recheckSource();
-            return;
-          } catch (e) {
-            setMsg(`Sumber ${new URL(raw).host} gagal, mencoba berikutnya…`);
+              const u = new URL(raw);
+              // Hanya URL HLS/DASH yang bisa diputar hls.js — skip embed page
+              if (!/\.(m3u8|mpd)(\?|$)/i.test(u.pathname)) continue;
+              sources.push({
+                url: `${u.origin}${u.pathname}${tok ? `?token=${encodeURIComponent(tok)}` : ""}`,
+                provider: "vidsrcme",
+                quality: detectSource(j.data.file_name),
+                fileName: j.data.file_name,
+              });
+            } catch { /* skip invalid */ }
           }
         }
-        throw new Error("Semua sumber stream tidak dapat diputar.");
+
+        // If we have _meta with allSources, add those too
+        if (j._meta?.allSources) {
+          for (const src of j._meta.allSources) {
+            if (src.provider !== "vidsrcme" && src.urls) {
+              for (const u of src.urls) {
+                // Skip embed pages — hls.js tak bisa mainkan HTML
+                try {
+                  if (!/\.(m3u8|mpd)(\?|$)/i.test(new URL(u).pathname)) continue;
+                } catch { continue; }
+                sources.push({
+                  url: u,
+                  provider: src.provider,
+                  quality: detectSource(src.fileName),
+                  fileName: src.fileName,
+                  embedUrl: src.embedUrl,
+                });
+              }
+            }
+          }
+        }
+
+        allSources.current = sources;
+        currentSourceIndex.current = 0;
+
+        if (!sources.length) throw new Error("Tidak ada sumber stream yang valid.");
+
+        // Try each source in order
+        await trySources(sources, j);
+        
       } catch (e) {
         if (cancelled) return;
         setStatus("error");
         setMsg(e.message || "Terjadi kesalahan saat memuat video.");
         onError?.(e);
       }
+    }
+
+    async function trySources(sources, responseData) {
+      for (let i = 0; i < sources.length; i++) {
+        if (cancelled) return;
+        currentSourceIndex.current = i;
+        const source = sources[i];
+        
+        setMsg(`Mencoba sumber: ${source.provider} (${source.quality?.label || "Unknown"})…`);
+        setCurrentProvider(source.provider);
+        
+        try {
+          const video = videoRef.current;
+          if (!video) throw new Error("no video");
+          
+          await startHls(source.url);
+          
+          // Success!
+          setStatus("ready");
+          setTag(source.quality);
+          track("stream_start", { id: mImdb || mTmdb, type, host: new URL(source.url).host, provider: source.provider });
+          
+          // Resume logic
+          try {
+            const saved = +(localStorage.getItem(`upel:resume:${mImdb || mTmdb || ""}`) || 0);
+            const v = videoRef.current;
+            if (saved > 30 && v && (!v.duration || saved < v.duration - 5)) {
+              v.currentTime = saved;
+              subsRef.current?.flashSubNote?.(`Melanjutkan dari ${fmt(saved)}`);
+            }
+          } catch { /* ignore */ }
+          
+          const realImdb = (responseData?.data?.imdb_id) || mImdb;
+          if (realImdb) subsRef.current?.loadSubsWithRetry?.(realImdb);
+          recheckSource();
+          return;
+          
+        } catch (e) {
+          setMsg(`Sumber ${source.provider} gagal, mencoba berikutnya…`);
+          continue;
+        }
+      }
+      throw new Error("Semua sumber stream tidak dapat diputar.");
     }
 
     function startHls(master) {
@@ -164,14 +291,12 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
           setCur(ct);
           setDur(video.duration || 0);
           subsRef.current?.computeActiveCues?.(ct);
-          // Resume: simpan posisi tiap ~5 detik saat playing
           if (!video.paused && ct > 30) {
             const s = Math.floor(ct);
             if (s !== lastSavedRef.current) {
               lastSavedRef.current = s;
               try {
                 localStorage.setItem(`upel:resume:${mImdb || mTmdb || ""}`, String(s));
-                // Lanjut Tonton: simpan metadata (dedup by TMDB id, cap 12)
                 const hist = JSON.parse(localStorage.getItem("upel:history") || "[]");
                 const item = {
                   id: mTmdb,
@@ -193,7 +318,6 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
         const onPause = () => { setPlaying(false); setCtl(true); track("pause", { id: mImdb || mTmdb, type }); };
         const onEnded = () => track("ended", { id: mImdb || mTmdb, type });
         const onVol = () => { setMuted(video.muted); setVol(video.volume); };
-        // ── buffering state events ──
         const onWaiting = () => setIsBuffering(true);
         const onStalled = () => setIsBuffering(true);
         const onSeeking = () => setIsBuffering(true);
@@ -218,16 +342,13 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
         if (Hls.isSupported()) {
           const hls = new Hls({
             loader: makeProxyLoader(),
-            enableWorker: false, // custom loader class can't cross worker boundary
-            // ── Buffer optimization ──
+            enableWorker: false,
             maxBufferLength: 60,
             maxMaxBufferLength: 120,
             maxBufferSize: 60 * 1024 * 1024,
             backBufferLength: 30,
-            // ── Stall recovery ──
             nudgeOffset: 0.1,
             nudgeMaxRetry: 5,
-            // ── Network resilience ──
             manifestLoadingMaxRetry: 4,
             manifestLoadingRetryDelay: 1000,
             manifestLoadingMaxRetryTimeout: 16000,
@@ -400,5 +521,6 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
     isBuffering, playing, cur, dur, muted, vol, ctl, isFs, isPip,
     togglePlay, seekTo, skip, toggleMute, setVolume, toggleFullscreen, togglePip,
     showCtl, fmt, levelFor, selectAuto, selectLevel, activeLabel,
+    currentProvider, aiInfo,
   };
 }
