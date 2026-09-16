@@ -37,7 +37,7 @@ export default class ErrorBoundary extends Component {
           <button
             onClick={() => {
               this.setState({ hasError: false });
-              window.location.href = "/";
+              window.location.reload();
             }}
             style={{
               marginTop: "0.5rem",
@@ -50,7 +50,7 @@ export default class ErrorBoundary extends Component {
               cursor: "pointer",
             }}
           >
-            Kembali ke Beranda
+            Coba Lagi Halaman
           </button>
         </div>
       );

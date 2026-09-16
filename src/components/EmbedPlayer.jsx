@@ -1,6 +1,6 @@
-// EmbedPlayer.jsx — player iframe multi-source + AI picker + subtitle overlay.
-// Terpisah dari StreamPlayer (HLS native) — dipakai via tab di PlayerModal/halaman detail.
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+// EmbedPlayer.jsx — AI auto-selects best stream, no source selector UI.
+// Subtitle overlay remains functional.
+import { useEffect, useRef, useState, useCallback } from "react";
 import { getSourcesForMedia } from "../utils/streamSources";
 import AIStreamPicker from "../services/aiStreamPicker";
 import AISubtitleService, { LANGS } from "../services/aiSubtitleService";
@@ -13,34 +13,58 @@ function qualityColor(q) {
 }
 
 export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", season = 1, episode = 1, title }) {
-  const [sources, setSources] = useState([]);
   const [active, setActive] = useState(null);
   const [aiState, setAiState] = useState({ state: "idle", message: "" });
   const [progress, setProgress] = useState({ tested: 0, total: 0 });
-  const [panel, setPanel] = useState(null); // null | "source" | "subtitle"
   const [subsOn, setSubsOn] = useState(true);
   const [cueText, setCueText] = useState("");
   const [subStatus, setSubStatus] = useState({ state: "idle", message: "Belum ada subtitle." });
   const [offset, setOffset] = useState(0);
   const [lang, setLang] = useState("id");
-  const [urlInput, setUrlInput] = useState(false);
   const [subUrl, setSubUrl] = useState("");
+  const [urlInput, setUrlInput] = useState(false);
+  const [panel, setPanel] = useState(null); // null | "subtitle"
   const fileRef = useRef(null);
   const estSec = useRef(0);
+  const pickerDone = useRef(false);
+  const validSources = useRef([]); // all valid sources sorted by score
+  const sourceIdx = useRef(0); // current index in validSources
+  const retryTimer = useRef(null);
 
-  // ── AI picker saat mount / ganti media ──
+  // ── Fallback: try next source if current fails ──
+  const tryNextSource = useCallback(() => {
+    if (retryTimer.current) return; // already retrying
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+    }, 3000); // debounce 3s
+
+    const sources = validSources.current;
+    const nextIdx = sourceIdx.current + 1;
+    if (nextIdx < sources.length) {
+      sourceIdx.current = nextIdx;
+      const next = sources[nextIdx];
+      setAiState({ state: "loading", message: `Mencoba sumber berikutnya: ${next.name}…` });
+      setActive(next);
+      loadSubs(lang);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+
+  // ── AI picker: auto-select best source on mount ──
   const runPicker = useCallback(async () => {
+    if (pickerDone.current) return;
+    pickerDone.current = true;
     const list = getSourcesForMedia(mediaType, tmdbId, { season, episode });
-    setSources(list);
-    setActive(null);
-    setAiState({ state: "loading", message: "AI sedang menguji sumber…" });
+    setAiState({ state: "loading", message: "AI sedang menguji semua sumber…" });
     picker.setStatusCallback(setAiState);
-    const best = await picker.pickBestSource(list, setProgress);
-    if (best) {
-      setActive(best);
+    const result = await picker.pickBestSource(list, setProgress);
+    if (result) {
+      validSources.current = result.all;
+      sourceIdx.current = 0;
+      setActive(result.best);
       loadSubs(lang);
     } else {
-      setAiState({ state: "error", message: "Tidak ada sumber yang bisa dipakai. Coba pilih manual." });
+      setAiState({ state: "error", message: "Tidak ada sumber yang bisa dipakai." });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mediaType, tmdbId, season, episode]);
@@ -49,7 +73,9 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
     if (tmdbId) runPicker();
     return () => {
       clearInterval(tickRef.current);
+      clearTimeout(retryTimer.current);
       subService.reset();
+      pickerDone.current = false; // allow re-pick when remounted
     };
   }, [runPicker, tmdbId]);
 
@@ -81,16 +107,24 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
     return () => clearInterval(tickRef.current);
   }, [active, subsOn]);
 
-  const changeSource = (src) => {
-    setActive(src);
-    setPanel(null);
-    estSec.current = 0;
-    loadSubs(lang);
-  };
-
   const applyOffset = (v) => {
     subService.setSyncOffset(v);
     setOffset(v);
+  };
+
+  const srcBtn = {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "7px 12px",
+    borderRadius: "999px",
+    background: "rgba(10,10,15,0.82)",
+    border: "1px solid rgba(255,255,255,0.16)",
+    color: "#ece9e2",
+    fontSize: "0.74rem",
+    fontWeight: 600,
+    cursor: "pointer",
+    backdropFilter: "blur(6px)",
   };
 
   const banner =
@@ -99,24 +133,6 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
       : aiState.state === "success"
         ? { bg: "rgba(63,178,111,0.12)", border: "rgba(63,178,111,0.4)", color: "#7fd6a4" }
         : { bg: "rgba(192,86,79,0.14)", border: "rgba(192,86,79,0.45)", color: "#e89a94" };
-
-  const srcBtn = useMemo(
-    () => ({
-      display: "flex",
-      alignItems: "center",
-      gap: "6px",
-      padding: "7px 12px",
-      borderRadius: "999px",
-      background: "rgba(10,10,15,0.82)",
-      border: "1px solid rgba(255,255,255,0.16)",
-      color: "#ece9e2",
-      fontSize: "0.74rem",
-      fontWeight: 600,
-      cursor: "pointer",
-      backdropFilter: "blur(6px)",
-    }),
-    []
-  );
 
   return (
     <div>
@@ -127,10 +143,10 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
             key={active.url}
             src={active.url}
             title={title || "Plix player"}
-            allowFullScreen
-            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-            referrerPolicy="origin"
-            sandbox="allow-scripts allow-same-origin allow-presentation allow-forms"
+            allow="autoplay; encrypted-media; fullscreen; picture-in-picture; web-share"
+            referrerPolicy="no-referrer-when-downgrade"
+            loading="eager"
+            onError={() => tryNextSource()}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
           />
         ) : (
@@ -179,11 +195,6 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
 
         {/* Kontrol hover pojok kanan bawah */}
         <div className="ep-controls" style={{ position: "absolute", right: 12, bottom: 12, zIndex: 6, display: "flex", gap: 8 }}>
-          {active && (
-            <button type="button" onClick={() => setPanel(panel === "source" ? null : "source")} style={srcBtn}>
-              📡 {active.name}
-            </button>
-          )}
           <button type="button" onClick={() => setSubsOn((v) => !v)} aria-pressed={subsOn} title="Toggle subtitle" style={{ ...srcBtn, opacity: subsOn ? 1 : 0.55 }}>
             CC
           </button>
@@ -192,56 +203,6 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
           </button>
         </div>
       </div>
-
-      {/* Panel source selector */}
-      {panel === "source" && (
-        <div style={{ marginTop: 12, background: "var(--bg-deep-2,#0e0e15)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: "16px 18px" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
-            <strong style={{ color: "#faf7f0", fontSize: "0.92rem" }}>
-              Pilih Source Stream <span style={{ color: "#8f8b84", fontWeight: 400 }}>({sources.length})</span>
-            </strong>
-            <button
-              type="button"
-              onClick={async () => {
-                picker.clearCache();
-                await runPicker();
-                setPanel(null);
-              }}
-              style={{ background: "rgba(212,168,67,0.14)", border: "1px solid rgba(212,168,67,0.45)", color: "#f2d38a", borderRadius: 999, padding: "6px 14px", fontSize: "0.76rem", fontWeight: 700, cursor: "pointer" }}
-            >
-              🤖 AI Auto-Pilih
-            </button>
-          </div>
-          <div style={{ display: "grid", gap: 6 }}>
-            {sources.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => changeSource(s)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  width: "100%",
-                  textAlign: "left",
-                  background: active?.id === s.id ? "rgba(212,168,67,0.1)" : "transparent",
-                  border: active?.id === s.id ? "1px solid rgba(212,168,67,0.4)" : "1px solid transparent",
-                  borderRadius: 10,
-                  padding: "9px 12px",
-                  color: "#ece9e2",
-                  fontSize: "0.84rem",
-                  cursor: "pointer",
-                }}
-              >
-                <span style={{ width: 8, height: 8, borderRadius: "50%", flexShrink: 0, background: active?.id === s.id ? "#e8b84b" : "rgba(255,255,255,0.22)" }} />
-                <span style={{ flex: 1 }}>{s.name}</span>
-                {s.cc && <span style={{ fontSize: "0.62rem", fontWeight: 800, color: "#8f8b84", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 5, padding: "1px 5px" }}>CC</span>}
-                <span style={{ fontSize: "0.68rem", fontWeight: 700, color: qualityColor(s.quality), background: "rgba(255,255,255,0.05)", borderRadius: 999, padding: "2px 9px" }}>{s.quality}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Panel subtitle controls */}
       {panel === "subtitle" && (

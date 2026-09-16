@@ -1,8 +1,8 @@
 // aiStreamPicker.js — test sumber embed paralel (batch 3) via iframe tersembunyi,
 // pilih skor tertinggi. Skor = base kualitas − penalti waktu respons.
-const TIMEOUT_MS = 6000;
-const BATCH = 3;
-const EARLY_THRESHOLD = 80;
+// v2: test SEMUA sumber (tidak early termination) untuk hasil lebih akurat.
+const TIMEOUT_MS = 8000;
+const BATCH = 4;
 
 class AIStreamPicker {
   constructor() {
@@ -82,7 +82,7 @@ class AIStreamPicker {
   /**
    * @param {Array<{id,name,url,cc,quality,baseScore}>} sources
    * @param {(info:{tested:number,total:number,current?:string})=>void} [onProgress]
-   * @returns {Promise<object|null>} source terbaik atau null bila semua gagal
+   * @returns {Promise<{best:object|null, all:object[]}|null>} best source + all valid sources sorted
    */
   async pickBestSource(sources, onProgress) {
     const total = sources.length;
@@ -98,21 +98,17 @@ class AIStreamPicker {
       tested += scored.length;
       results.push(...scored);
       onProgress?.({ tested, total, current: scored.map((s) => s.name).join(", ") });
-
-      const bestSoFar = results.reduce((a, b) => (b.score > a.score ? b : a), results[0]);
-      if (bestSoFar && bestSoFar.score > EARLY_THRESHOLD) {
-        this.#emit({ state: "success", message: `${bestSoFar.name} dipilih (skor ${Math.round(bestSoFar.score)})` });
-        return bestSoFar;
-      }
     }
 
-    const best = results.filter((r) => r.score >= 0).sort((a, b) => b.score - a.score)[0];
+    // Sort semua hasil, pilih skor tertinggi (>= 0 artinya iframe load)
+    const valid = results.filter((r) => r.score >= 0).sort((a, b) => b.score - a.score);
+    const best = valid[0];
     if (!best) {
       this.#emit({ state: "error", message: "Semua sumber tidak merespons." });
       return null;
     }
     this.#emit({ state: "success", message: `${best.name} dipilih (skor ${Math.round(best.score)})` });
-    return best;
+    return { best, all: valid };
   }
 }
 
