@@ -13,7 +13,7 @@ on:
       deploy:
         description: 'Deploy to production'
         required: false
-        default: 'false'
+        default: false
         type: boolean
 
 env:
