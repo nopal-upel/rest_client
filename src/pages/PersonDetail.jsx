@@ -1,7 +1,7 @@
-// src/pages/PersonDetail.jsx — Halaman detail aktor/crew
+
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { fetchPersonDetail, imgUrl, fallbackImg } from "../api/tmdb";
 import MovieCard from "../components/MovieCard";
 import ScrollReveal from "../components/ScrollReveal";
@@ -91,7 +91,7 @@ export default function PersonDetail() {
 
         {data.works?.length > 0 && (
           <div>
-            <SectionTitle title="Filmografi" subtitle={`${data.works.length} judul`} />
+            <SectionTitle title="Filmografi" />
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: "1.25rem" }}>
               {data.works.map((m) => (
                 <div key={`${m.kind}-${m.id}`}>

@@ -1,7 +1,7 @@
-// streamSources.js — daftar sumber embed untuk film & series.
-// HANYA sumber yang benar-benar menerima TMDB ID sebagai embed.
-// Domain yang tidak menerima TMDB ID atau URL pattern salah sudah dihapus.
-// Urutan = prioritas (kualitas/reliabilitas terbaik dulu).
+
+
+
+
 
 const MOVIE_SOURCES = [
   { id: "vidsrc.to", name: "VidSrc To", url: "https://vidsrc.to/embed/movie/{tmdbId}", cc: true, quality: "Tinggi" },
@@ -39,12 +39,7 @@ const TV_SOURCES = [
 
 const QUALITY_SCORE = { Tinggi: 100, Sedang: 90, Rendah: 80 };
 
-/**
- * @param {"movie"|"tv"} type
- * @param {string|number} tmdbId
- * @param {{ season?: number, episode?: number }} [options]
- * @returns {Array<{ id, name, url, cc, quality, baseScore }>}
- */
+
 export function getSourcesForMedia(type, tmdbId, options = {}) {
   const list = type === "tv" ? TV_SOURCES : MOVIE_SOURCES;
   return list.map((s) => ({

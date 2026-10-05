@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap');
+
 @import "tailwindcss";
 
 @tailwind base;
@@ -39,6 +39,33 @@
   --z-tooltip:        70;
   --z-modal:          100;
   --z-grain:          60;
+}
+
+/* ╔═════════════════════════════════════════════╗
+   ║   SELF-HOSTED FONTS                          ║
+   ╚══════════════════════════════════════════════╝ */
+@font-face {
+  font-family: 'Sora';
+  src: url('/fonts/Sora-VariableFont_wght.woff2') format('truetype');
+  font-weight: 300 800;
+  font-display: swap;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Playfair Display';
+  src: url('/fonts/PlayfairDisplay-VariableFont_wght.woff2') format('truetype');
+  font-weight: 500 700;
+  font-display: swap;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'Playfair Display';
+  src: url('/fonts/PlayfairDisplay-Italic-VariableFont_wght.woff2') format('truetype');
+  font-weight: 500 700;
+  font-display: swap;
+  font-style: italic;
 }
 
 /* ╔══════════════════════════════════════════════╗
@@ -522,6 +549,15 @@ body {
 }
 .cinema-card-wrap:focus-within .cinema-card::before { opacity: 1; }
 
+/* Tactile :active press — instant scale down, no transition */
+.cinema-card-wrap:active .cinema-card {
+  transform: scale(0.98);
+  transition: transform 0.05s ease-out;
+}
+.cinema-card-wrap:active .card-play-btn {
+  transform: translate(-50%, -50%) scale(0.9);
+}
+
 /* Reduced motion — static card, no hover animation */
 @media (prefers-reduced-motion: reduce) {
   .card-play-btn { display: none; }
@@ -532,6 +568,23 @@ body {
   }
   .card-ambient-glow { display: none; }
   .cinema-card:hover .card-play-btn { animation: none; }
+}
+
+/* Info badge grid — responsive 2/3/4 columns */
+.info-badge-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+@media (min-width: 640px) {
+  .info-badge-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (min-width: 1024px) {
+  .info-badge-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
 /* ╔══════════════════════════════════════════════╗

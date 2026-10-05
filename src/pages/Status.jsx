@@ -1,6 +1,6 @@
-// src/pages/Status.jsx
+
 import { useParams } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import useInfiniteMovies from "../hooks/useInfiniteMovies";
 import MovieCard from "../components/MovieCard";
 import ScrollReveal from "../components/ScrollReveal";
@@ -40,7 +40,7 @@ export default function StatusPage() {
         </div>
       </ScrollReveal>
 
-      <SectionTitle title="Daftar Film" subtitle={`${movies.length} film • scroll untuk memuat lagi`} />
+      <SectionTitle title="Daftar Film" />
 
       {movies.length === 0 ? (
         <ScrollReveal variant="fade">
@@ -61,7 +61,7 @@ export default function StatusPage() {
         </motion.div>
       )}
 
-      {/* Infinite scroll sentinel */}
+      {}
       <div ref={sentinelRef} style={{ height: "80px", display: "flex", alignItems: "center", justifyContent: "center" }}>
         {loadingMore && (
           <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8f8b84", fontSize: "0.85rem" }}>

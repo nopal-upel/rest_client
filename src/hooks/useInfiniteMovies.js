@@ -1,4 +1,4 @@
-// src/hooks/useInfiniteMovies.js
+
 import { useState, useEffect, useRef, useCallback } from "react";
 import { fetchMoviesPage, fetchTvPage } from "../api/tmdb";
 
@@ -9,7 +9,7 @@ export default function useInfiniteMovies({ genreId, category, query, media = "m
   const [hasMore, setHasMore] = useState(true);
   const pageRef = useRef(1);
   const sentinelRef = useRef(null);
-  const busyRef = useRef(false); // race lock: cegah 2 observer callback tumpang tindih
+  const busyRef = useRef(false);
   const fetcher = media === "tv" ? fetchTvPage : fetchMoviesPage;
 
   const loadFirst = useCallback(async () => {
@@ -44,7 +44,6 @@ export default function useInfiniteMovies({ genreId, category, query, media = "m
       pageRef.current = next;
       setHasMore(totalPages > next);
     } catch (err) {
-      // Network hiccup ≠ end of list — keep hasMore true so scroll retries.
       console.error(err);
     } finally {
       busyRef.current = false;

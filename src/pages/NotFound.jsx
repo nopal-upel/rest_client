@@ -1,6 +1,6 @@
-// src/pages/NotFound.jsx — 404
+
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import Button3D from "../components/Button3D";
 
 export default function NotFound() {

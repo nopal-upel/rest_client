@@ -1,19 +1,49 @@
-// src/components/HeroBanner.jsx
-import { useEffect, useState, useRef } from "react";
+
+import { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence, useScroll, useTransform } from "framer-motion";
+import { motion, AnimatePresence, useScroll, useTransform } from "motion/react";
 import { backdropUrl, fetchTrailer } from "../api/tmdb";
 import PlayerModal from "./PlayerModal";
 import TrailerCover from "./TrailerCover";
+import { Play, Info, Star } from "@phosphor-icons/react";
+import HeroSkeleton from "./HeroSkeleton";
+function useStreamPrewarm() {
+  const timeoutRef = useRef(null);
+  const prewarmedRef = useRef(new Set());
+  
+  const prewarm = useCallback((movieId, imdbId, title, year, type) => {
+    if (!movieId || prewarmedRef.current.has(movieId)) return;
+    
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    timeoutRef.current = setTimeout(() => {
+      prewarmedRef.current.add(movieId);
+      fetch("/api/stream-prewarm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, imdb: imdbId, tmdb: movieId, title, year }),
+        keepalive: true,
+      }).catch(() => {});
+    }, 300);
+  }, []);
+  
+  const cancelPrewarm = useCallback(() => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+  }, []);
+  
+  return { prewarm, cancelPrewarm };
+}
 
-export default function HeroBanner({ movies }) {
+export default function HeroBanner({ movies, skeleton = false }) {
   const navigate = useNavigate();
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(null);
   const [trailers, setTrailers] = useState({});
   const heroRef = useRef(null);
+  const { prewarm, cancelPrewarm } = useStreamPrewarm();
+  if (skeleton) {
+    return <HeroSkeleton />;
+  }
 
-  // Parallax depth: backdrop bergerak lebih lambat dari scroll
   const { scrollYProgress } = useScroll({
     target: heroRef,
     offset: ["start start", "end start"],
@@ -22,8 +52,6 @@ export default function HeroBanner({ movies }) {
   const bgScale = useTransform(scrollYProgress, [0, 1], [1, 1.12]);
   const contentY = useTransform(scrollYProgress, [0, 1], ["0%", "60%"]);
   const contentOpacity = useTransform(scrollYProgress, [0, 0.7], [1, 0]);
-
-  // Ambil cuplikan trailer YT untuk tiap film slide — paralel, tidak serial
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -54,7 +82,7 @@ export default function HeroBanner({ movies }) {
   return (
     <div
       ref={heroRef}
-      style={{ position: "relative", height: "85dvh", minHeight: "min(520px, 90dvh)", overflow: "hidden" }}
+      style={{ position: "relative", minHeight: "100dvh", overflow: "hidden" }}
     >
       <AnimatePresence mode="wait">
         <motion.div
@@ -65,7 +93,7 @@ export default function HeroBanner({ movies }) {
           transition={{ duration: 0.9 }}
           style={{ position: "absolute", inset: 0 }}
         >
-          {/* Parallax layer — poster bergerak saat scroll */}
+          {}
           <motion.div
             className="hero-parallax"
             style={{ position: "absolute", inset: "-6% 0", y: bgY, scale: bgScale }}
@@ -80,7 +108,7 @@ export default function HeroBanner({ movies }) {
               />
             )}
           </motion.div>
-          {/* Vignette + fades */}
+          {}
           <div
             style={{
               position: "absolute",
@@ -90,12 +118,12 @@ export default function HeroBanner({ movies }) {
             }}
           />
           <div className="hero-vignette-cinema" style={{ position: "absolute", inset: 0 }} />
-          {/* Film grain — subtle noise biar cinematic */}
+          {}
           <div className="hero-grain" aria-hidden="true" style={{ position: "absolute", inset: 0 }} />
         </motion.div>
       </AnimatePresence>
 
-      {/* Content — parallax lebih cepat, fade out saat scroll */}
+      {}
       <motion.div
         key={`content-${m.id}`}
         initial={{ opacity: 0, y: 30 }}
@@ -105,17 +133,17 @@ export default function HeroBanner({ movies }) {
         style={{
           position: "absolute",
           bottom: "20%",
-          left: 0,
-          right: 0,
+          left: "2rem",
+          right: "2rem",
           maxWidth: "1400px",
           margin: "0 auto",
-          padding: "0 2rem",
+          padding: "0",
           zIndex: 5,
           y: contentY,
           opacity: contentOpacity,
         }}
       >
-        <div style={{ maxWidth: "560px" }}>
+        <div style={{ maxWidth: "560px", marginLeft: 0 }}>
           <h1
             className="typography-display"
             data-hero-split={m.title}
@@ -123,14 +151,19 @@ export default function HeroBanner({ movies }) {
               color: "#FAF7F0",
               marginBottom: "14px",
               textShadow: "0 2px 24px rgba(0,0,0,0.7)",
+              display: "-webkit-box",
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
             }}
           >
             {m.title}
           </h1>
           <div style={{ display: "flex", gap: "10px", alignItems: "center", marginBottom: "12px", flexWrap: "wrap" }}>
             {m.vote_average > 0 && (
-              <span className="rating-badge-cinema" style={{ fontSize: "0.95rem" }}>
-                ★ {(m.vote_average ?? 0).toFixed(1)}
+              <span className="rating-badge-cinema" style={{ fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "4px" }}>
+                <Star weight="bold" size={14} color="#f2d38a" />
+                {(m.vote_average ?? 0).toFixed(1)}
               </span>
             )}
             {m.year && <span style={{ color: "#8f8b84", fontSize: "0.9rem" }}>{m.year}</span>}
@@ -154,7 +187,7 @@ export default function HeroBanner({ movies }) {
                 textShadow: "0 1px 8px rgba(0,0,0,0.7)",
               }}
             >
-              {m.overview}
+              {m.overview.split(' ').slice(0, 20).join(' ')}{m.overview.split(' ').length > 20 ? '…' : ''}
             </p>
           )}
 
@@ -163,38 +196,29 @@ export default function HeroBanner({ movies }) {
               whileHover={{ scale: 1.05, y: -2 }}
               whileTap={{ scale: 0.94 }}
               onClick={() => setPlaying(m)}
+              onMouseEnter={() => prewarm(m.id, m.imdb_id, m.title, m.year, "movie")}
+              onMouseLeave={cancelPrewarm}
               className="play-btn"
+              style={{ display: "flex", alignItems: "center", gap: "8px" }}
             >
-              <span
-                style={{
-                  display: "flex",
-                  width: "26px",
-                  height: "26px",
-                  borderRadius: "50%",
-                  background: "rgba(232,184,75,0.25)",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: "0.65rem",
-                  color: "#f2d38a",
-                }}
-              >
-                ▶
-              </span>
-              {"Putar"}
+              <Play weight="bold" size={18} color="#f2d38a" />
+              <span>Putar</span>
             </motion.button>
             <motion.button
               whileHover={{ scale: 1.05, y: -2 }}
               whileTap={{ scale: 0.94 }}
               onClick={() => navigate(`/movie/${m.id}`)}
               className="btn-glass"
+              style={{ display: "flex", alignItems: "center", gap: "8px" }}
             >
-              {"Info Lainnya"}
+              <Info weight="bold" size={18} color="#f2d38a" />
+              <span>Info Lainnya</span>
             </motion.button>
           </div>
         </div>
       </motion.div>
 
-      {/* Dots — kiri-bawah */}
+      {}
       {movies.length > 1 && (
         <div
           style={{
@@ -225,7 +249,7 @@ export default function HeroBanner({ movies }) {
         </div>
       )}
 
-      {/* Streaming player */}
+      {}
       {playing && <PlayerModal movie={playing} onClose={() => setPlaying(null)} />}
     </div>
   );

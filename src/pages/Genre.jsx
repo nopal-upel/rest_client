@@ -1,15 +1,18 @@
-// src/pages/Genre.jsx
+
 import { useParams } from "react-router-dom";
-import { motion } from "framer-motion";
+import { useState } from "react";
+import { motion } from "motion/react";
 import useInfiniteMovies from "../hooks/useInfiniteMovies";
 import MovieCard from "../components/MovieCard";
 import ScrollReveal from "../components/ScrollReveal";
 import SectionTitle from "../components/SectionTitle";
+import FilterBar from "../components/FilterBar";
 
 export default function GenrePage() {
   const { id, name } = useParams();
+  const [sort, setSort] = useState("popular");
 
-  const { movies, loading, loadingMore, hasMore, sentinelRef } = useInfiniteMovies({ genreId: +id });
+  const { movies, loading, loadingMore, hasMore, sentinelRef } = useInfiniteMovies({ genreId: +id, category: sort });
 
   if (loading)
     return (
@@ -26,18 +29,17 @@ export default function GenrePage() {
     );
 
   return (
-    <div className="app-container" style={{ minHeight: "100dvh", paddingTop: "calc(6rem + env(safe-area-inset-top, 0px))", paddingBottom: "4rem" }}>
-      <ScrollReveal variant="fromBottom">
-        <div style={{ marginBottom: "2rem" }}>
-          <div>
-            <h1 style={{ fontSize: "2.2rem", fontWeight: 900, color: "#fff", lineHeight: 1.2, margin: 0 }}>
-              {name}
-            </h1>
-          </div>
+    <div className="app-container" style={{ minHeight: "100dvh", paddingTop: "calc(6rem + 5rem + env(safe-area-inset-top, 0px))", paddingBottom: "4rem" }}>
+      <div style={{ position: "fixed", top: "calc(6rem + env(safe-area-inset-top, 0px))", left: 0, right: 0, zIndex: 20, background: "rgba(10, 10, 15, 0.95)", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)", padding: "1rem 2rem", borderBottom: "1px solid rgba(232, 184, 75, 0.1)" }}>
+        <div style={{ maxWidth: "var(--layout-max)", margin: "0 auto", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "1rem" }}>
+          <h1 style={{ fontSize: "2.2rem", fontWeight: 900, color: "#fff", lineHeight: 1.2, margin: 0 }}>
+            {name}
+          </h1>
+          <FilterBar media="movie" currentSort={sort} onSortChange={setSort} />
         </div>
-      </ScrollReveal>
+      </div>
 
-      <SectionTitle title="Film dalam Genre Ini" subtitle={`${movies.length} film • scroll untuk memuat lagi`} />
+      <SectionTitle title="Film dalam Genre Ini" />
 
       {movies.length === 0 ? (
         <ScrollReveal variant="fade">
@@ -58,7 +60,7 @@ export default function GenrePage() {
         </motion.div>
       )}
 
-      {/* Infinite scroll sentinel */}
+      {}
       <div ref={sentinelRef} style={{ height: "80px", display: "flex", alignItems: "center", justifyContent: "center" }}>
         {loadingMore && (
           <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8f8b84", fontSize: "0.85rem" }}>

@@ -1,10 +1,10 @@
-// TMDB via server proxy — API key lives server-side (server.js), never in client bundle.
+
 const BASE = "/api/tm";
 const IMG = "https://image.tmdb.org/t/p/w500";
 const IMG_LG = "https://image.tmdb.org/t/p/w780";
 const IMG_BG = "https://image.tmdb.org/t/p/original";
 
-// Serialize + throttle requests: TMDB free tier = 40 req/10s, keep ~3.5/s headroom.
+
 let lastReqAt = 0;
 const MIN_GAP = 280;
 
@@ -16,13 +16,13 @@ async function req(path, attempt = 0, signal, noBase = false) {
   const url = noBase ? path : `${BASE}${path}`;
   let res = await fetch(url, { signal });
 
-  // Retry on rate limit (429) with backoff — max 4 attempts.
+  
   if (res.status === 429 && attempt < 4) {
     const retryAfter = Number(res.headers.get("Retry-After")) || 1.5;
     await new Promise((r) => setTimeout(r, retryAfter * 1000));
     return req(path, attempt + 1, signal, noBase);
   }
-  // Retry on 5xx (BFF server transient/restart) — max 2 attempts, backoff 800ms.
+  
   if (res.status >= 500 && attempt < 2) {
     await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
     return req(path, attempt + 1, signal, noBase);
@@ -34,27 +34,27 @@ async function req(path, attempt = 0, signal, noBase = false) {
 export const imgUrl = (p, size = "w500") => (p ? `${IMG.replace("w500", size)}${p}` : null);
 export const backdropUrl = (p) => (p ? `${IMG_BG}${p}` : null);
 
-// Poster fallback: local data-URI SVG (no external placeholder dependency)
+
 export const fallbackImg = (w = 300, h = 450, text = "?") =>
   "data:image/svg+xml;charset=utf-8," +
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '"><rect width="100%" height="100%" fill="#12121a"/><text x="50%" y="50%" font-family="sans-serif" font-size="' + Math.round(w / 4) + '" fill="#e8b84b" text-anchor="middle" dominant-baseline="middle">' + text + "</text></svg>"
   );
 
-/* ── Discovery / Trending ─────────────────────── */
-// Fetch EVERYTHING: loops pages until total_pages (or maxPages), dedupes by id.
+
+
 export async function fetchMovies({ genreId, category, page = 1, query, maxPages = Infinity, originalLanguage } = {}) {
   const seen = new Set();
   const all = [];
   let p = page;
   let totalPages = Infinity;
-  while (p <= totalPages && p <= maxPages) { // maxPages = jumlah halaman, bukan item
+  while (p <= totalPages && p <= maxPages) { 
     let movies, tp;
     try {
       ({ movies, totalPages: tp } = await fetchMoviesPage({ genreId, category, page: p, query, originalLanguage }));
     } catch (err) {
       console.error("fetchMovies page", p, err);
-      break; // satu halaman gagal → berhenti, jangan buang seluruh hasil
+      break; 
     }
     if (p === 1) totalPages = tp;
     if (!movies.length) break;
@@ -82,7 +82,7 @@ export async function fetchMoviesPage({ genreId, category, page = 1, query, orig
   return { movies: (data.results || []).map(norm), totalPages: data.total_pages || 1 };
 }
 
-/* ── Global Multi Search (Netflix style: movie/tv/person) ── */
+
 export async function fetchMultiSearch({ query, page = 1 } = {}, signal) {
   const data = await req(`/search/multi?query=${encodeURIComponent(query)}&page=${page}&include_adult=false`, 0, signal);
   const grouped = { movie: [], tv: [], person: [] };
@@ -103,7 +103,7 @@ export async function fetchMultiSearch({ query, page = 1 } = {}, signal) {
   return { ...grouped, totalPages: data.total_pages || 1 };
 }
 
-/* ── TV Series ───────────────────────────────── */
+
 export async function fetchTvPage({ genreId, category, page = 1, originalLanguage, withoutGenre } = {}) {
   let path = "/discover/tv";
   const params = [`page=${page}`, "include_adult=false"];
@@ -116,8 +116,8 @@ export async function fetchTvPage({ genreId, category, page = 1, originalLanguag
   if (category === "trending") path = "/trending/tv/week";
   if (category === "latest") params.push("sort_by=first_air_date.desc");
   if (category === "upcoming") params.push(`first_air_date.gte=${new Date().toISOString().slice(0, 10)}`);
-  // with_original_language HANYA berlaku di /discover — top_rated/trending endpoint mengabaikannya
-  // (hasilnya bocor judul non-Jepang). Paksa lewat discover + sort_by.
+  
+  
   if (originalLanguage && category === "top-rated") {
     path = "/discover/tv";
     params.push("sort_by=vote_average.desc", "vote_count.gte=100");
@@ -162,13 +162,13 @@ function normTv(m) {
   };
 }
 
-/* ── Genres ──────────────────────────────────── */
+
 export async function fetchGenres() {
   const { genres } = await req("/genre/movie/list");
   return genres || [];
 }
 
-/* ── Detail ──────────────────────────────────── */
+
 export async function fetchMovieDetail(id) {
   const d = await req(`/api/media/movie/${id}`, 0, undefined, true);
   return norm({ ...(d.tmdb || d), mdl: d.mdl || d.aggregated_data?.mdl || null, naver_news: d.naver_news || d.aggregated_data?.naver_news || null });
@@ -181,14 +181,14 @@ export function getTrailerEmbed(data) {
   return "";
 }
 
-/* ── Trailer (cuplikan banner) ───────────────── */
+
 export async function fetchTrailer(id) {
   const d = await req(`/movie/${id}/videos`);
   const v = (d.results || []).find((x) => x.type === "Trailer" && x.site === "YouTube") || (d.results || [])[0];
   return v?.key ? `https://www.youtube.com/embed/${v.key}?rel=0` : "";
 }
 
-/* ── Film per aktor ──────────────────────────── */
+
 export async function fetchPersonMovies(personId) {
   const d = await req(`/person/${personId}/movie_credits`);
   const seen = new Set();
@@ -226,7 +226,7 @@ function norm(m) {
   };
 }
 
-/* ── Person detail ──────────────────────────── */
+
 export async function fetchPersonDetail(personId) {
   const d = await req(`/person/${personId}?append_to_response=combined_credits,external_ids`);
   const credits = d.combined_credits || {};

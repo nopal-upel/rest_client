@@ -1,14 +1,56 @@
-// src/components/MovieRow.jsx
-import { useRef } from "react";
+
+import { useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import MovieCard from "./MovieCard";
+import RowSkeleton from "./RowSkeleton";
+import { CaretRight, CaretLeft } from "@phosphor-icons/react";
+import { useSwipe, useCarouselKeyboard } from "../hooks/useSwipe";
+function useStreamPrewarm() {
+  const timeoutRef = useRef(null);
+  const prewarmedRef = useRef(new Set());
+  
+  const prewarm = useCallback((movieId, imdbId, title, year, type) => {
+    if (!movieId || prewarmedRef.current.has(movieId)) return;
+    
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    timeoutRef.current = setTimeout(() => {
+      prewarmedRef.current.add(movieId);
+      fetch("/api/stream-prewarm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, imdb: imdbId, tmdb: movieId, title, year }),
+        keepalive: true,
+      }).catch(() => {});
+    }, 300);
+  }, []);
+  
+  const cancelPrewarm = useCallback(() => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+  }, []);
+  
+  return { prewarm, cancelPrewarm };
+}
 
-export default function MovieRow({ title, movies, to, kind = "movie" }) {
+export default function MovieRow({ title, movies, to, kind = "movie", skeleton = false, skeletonCount = 6 }) {
   const ref = useRef(null);
+  const { prewarm, cancelPrewarm } = useStreamPrewarm();
+  const CARD_WIDTH = 164;
+  const { handleTouchStart, handleTouchMove, handleTouchEnd } = useSwipe({
+    containerRef: ref,
+    cardWidth: CARD_WIDTH,
+    threshold: 50,
+  });
+  const { handleKeyDown } = useCarouselKeyboard({
+    containerRef: ref,
+    cardWidth: CARD_WIDTH,
+  });
 
   const scroll = (dir) => {
     ref.current?.scrollBy({ left: dir * (ref.current.clientWidth * 0.8), behavior: "smooth" });
   };
+  if (skeleton) {
+    return <RowSkeleton count={skeletonCount} title={title} />;
+  }
 
   if (!movies?.length) return null;
 
@@ -36,15 +78,19 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
               fontSize: "0.85rem",
               fontWeight: 600,
               transition: "color 0.2s ease",
+              display: "flex",
+              alignItems: "center",
+              gap: "6px",
             }}
           >
-            {"Lihat Semua ›"}
+            <span>Lihat Semua</span>
+            <CaretRight weight="bold" size={16} color="#e8b84b" />
           </Link>
         )}
       </div>
 
       <div style={{ position: "relative" }}>
-        {/* Scroll buttons */}
+        {}
         <button
           onClick={() => scroll(-1)}
           aria-label="Scroll left"
@@ -60,10 +106,12 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
             color: "#e8b84b",
             fontSize: "1.4rem",
             cursor: "pointer",
-            display: movies.length > 6 ? "block" : "none",
+            display: movies.length > 6 ? "flex" : "none",
+            alignItems: "center",
+            justifyContent: "center",
           }}
         >
-          ‹
+          <CaretLeft weight="bold" size={24} />
         </button>
         <button
           onClick={() => scroll(1)}
@@ -80,10 +128,12 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
             color: "#e8b84b",
             fontSize: "1.4rem",
             cursor: "pointer",
-            display: movies.length > 6 ? "block" : "none",
+            display: movies.length > 6 ? "flex" : "none",
+            alignItems: "center",
+            justifyContent: "center",
           }}
         >
-          ›
+          <CaretRight weight="bold" size={24} />
         </button>
 
         <div
@@ -96,7 +146,17 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
             overflowX: "auto",
             padding: "1rem 2rem 2rem",
             scrollbarWidth: "none",
+            scrollSnapType: "x mandatory",
+            WebkitOverflowScrolling: "touch",
+            touchAction: "pan-y",
           }}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onKeyDown={handleKeyDown}
+          tabIndex={0}
+          role="region"
+          aria-label={`Carousel: ${title}`}
         >
           {movies.map((m) => (
             <div
@@ -105,9 +165,15 @@ export default function MovieRow({ title, movies, to, kind = "movie" }) {
                 position: "relative",
                 flexShrink: 0,
                 width: "clamp(110px, 28vw, 150px)",
+                scrollSnapAlign: "start",
               }}
             >
-              <MovieCard movie={m} kind={kind} />
+              <MovieCard 
+                movie={m} 
+                kind={kind} 
+                onPrewarm={prewarm}
+                onCancelPrewarm={cancelPrewarm}
+              />
             </div>
           ))}
         </div>

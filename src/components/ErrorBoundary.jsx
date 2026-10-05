@@ -1,4 +1,4 @@
-// src/components/ErrorBoundary.jsx — tangkap error render, cegah white screen
+
 import { Component } from "react";
 
 export default class ErrorBoundary extends Component {

@@ -72,20 +72,20 @@ export default defineConfig(({ mode }) => {
       // stream-source + translate butuh logika server (UA, cache, hash) →
       // arahkan langsung ke server.js di port 3000, bukan upstream.
       "/api/stream-source": {
-        target: "http://localhost:3000",
+        target: "http://127.0.0.1:3000",
         changeOrigin: true,
       },
       "/api/wasm": {
-        target: "http://localhost:3000",
+        target: "http://127.0.0.1:3000",
         changeOrigin: true,
       },
       "/api/translate": {
-        target: "http://localhost:3000",
+        target: "http://127.0.0.1:3000",
         changeOrigin: true,
       },
       // Aggregator (Task 2) — Redis L2 → Mongo L1 → TMDB live, di server.js:3000
       "/api/media": {
-        target: "http://localhost:3000",
+        target: "http://127.0.0.1:3000",
         changeOrigin: true,
       },
     },
@@ -106,5 +106,16 @@ export default defineConfig(({ mode }) => {
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+          'vendor-motion': ['framer-motion'],
+          'vendor-stream': ['hls.js'],
+        }
+      }
+    }
+  },
   };
 });

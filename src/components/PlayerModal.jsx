@@ -1,10 +1,9 @@
-// Single unified player — AI auto-selects best stream, no tabs.
-// Portal ke document.body: routes motion.div punya `perspective` → bikin stacking
-// context sendiri, jadi modal zIndex 100 gak pernah ngalahin Navbar zIndex 50.
+
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import { lazy, Suspense } from "react";
+import { X } from "@phosphor-icons/react";
 
 const EmbedPlayer = lazy(() => import("./EmbedPlayer"));
 
@@ -63,7 +62,7 @@ export default function PlayerModal({ movieId, imdbId, title, year, onClose, mov
             flexDirection: "column",
           }}
         >
-          {/* Header: title + close */}
+          {}
           <div
             style={{
               display: "flex",
@@ -98,13 +97,16 @@ export default function PlayerModal({ movieId, imdbId, title, year, onClose, mov
                 cursor: "pointer",
                 padding: "0 4px",
                 lineHeight: 1,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}
             >
-              ✕
+              <X weight="bold" size={20} />
             </button>
           </div>
 
-          {/* Player — AI auto-selects best stream */}
+          {}
           <Suspense fallback={<div style={{ width: "100%", aspectRatio: "16/9", display: "flex", alignItems: "center", justifyContent: "center", color: "#8f8b84", fontSize: "0.9rem" }}>{"Memuat player..."}</div>}>
             <EmbedPlayer tmdbId={mId} imdbId={mImdb} mediaType={type} season={season} episode={episode} title={mTitle} />
           </Suspense>

@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import MainLayout from "./layouts/MainLayout";
 import Home from "./pages/Home";
 import MovieDetail from "./pages/MovieDetail";
@@ -13,6 +13,11 @@ import PersonDetail from "./pages/PersonDetail";
 import MyList from "./pages/MyList";
 import Search from "./pages/Search";
 import NotFound from "./pages/NotFound";
+import PrivacyPolicy from "./pages/legal/PrivacyPolicy";
+import TermsOfService from "./pages/legal/TermsOfService";
+import DMCA from "./pages/legal/DMCA";
+import CookiePolicy from "./pages/legal/CookiePolicy";
+import AgeGate from "./pages/legal/AgeGate";
 
 const pageVariants = {
   initial: {
@@ -43,9 +48,6 @@ const pageTransition = {
   ease: [0.25, 0.46, 0.45, 0.94],
   duration: 0.45,
 };
-
-// Wipe — curtain: cepat menutup, tahan sebentar, lalu tersibak.
-// Self-cleaning: keyframes berakhir di opacity 0 supaya tidak nyangkut gelap.
 const wipeVariants = {
   initial: { opacity: 0 },
   animate: {
@@ -93,6 +95,12 @@ function AnimatedRoutes() {
           <Route path="/person/:id" element={<PersonDetail />} />
           <Route path="/mylist"        element={<MyList />} />
           <Route path="/search"        element={<Search />} />
+          {}
+          <Route path="/privacy"       element={<PrivacyPolicy />} />
+          <Route path="/terms"         element={<TermsOfService />} />
+          <Route path="/dmca"          element={<DMCA />} />
+          <Route path="/cookies"       element={<CookiePolicy />} />
+          <Route path="/age-gate"      element={<AgeGate />} />
           <Route path="*"              element={<NotFound />} />
         </Routes>
       </motion.div>

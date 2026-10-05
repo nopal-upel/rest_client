@@ -9,6 +9,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { createHash, timingSafeEqual } from "crypto";
 import mongoose from "mongoose";
+import cookieParser from "cookie-parser";
 import { connectDb, isDbReady } from "./server/db.js";
 import { Media } from "./server/models/Media.js";
 import { EventLog } from "./server/models/EventLog.js";
@@ -16,43 +17,148 @@ import { RequestedMovie } from "./server/models/RequestedMovie.js";
 import { getAggregatedMedia } from "./server/services/aggregator.js";
 import { getAggregatedStreamSources, getLegacyStreamSource } from "./server/services/streamAggregator.js";
 import { startCron, syncTrendingDrakor } from "./server/cron/syncTrending.js";
+import { 
+  authMiddleware, 
+  optionalAuth, 
+  validateCsrfToken,
+  setAuthCookies,
+  clearAuthCookies,
+  hashPassword,
+  verifyPassword,
+  createAccessToken,
+  createRefreshToken,
+  verifyRefreshToken
+} from "./server/auth.js";
+import { requestLogger, captureError, default as logger } from "./server/logger.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-let TMDB_KEY = process.env.TMDB_API_KEY || null;
-if (!TMDB_KEY) {
-  console.warn("TMDB_API_KEY missing — server akan tetap jalan tetapi beberapa fitur (TMDB) akan dinonaktifkan. Set environment variable TMDB_API_KEY untuk mengaktifkan.");
+// ─── Environment Validation (Fail Fast) ───
+const REQUIRED_ENV = ["TMDB_API_KEY", "AUTH_SECRET", "MONGODB_URI"];
+const MISSING_ENV = REQUIRED_ENV.filter((key) => !process.env[key]);
+if (MISSING_ENV.length > 0) {
+  logger.fatal(`Missing required environment variables: ${MISSING_ENV.join(", ")}`);
+  logger.fatal("Create .env file with required variables. See .env.example");
+  process.exit(1);
 }
+
+if (process.env.AUTH_SECRET.length < 32) {
+  logger.fatal("AUTH_SECRET must be at least 32 characters long");
+  process.exit(1);
+}
+
+let TMDB_KEY = process.env.TMDB_API_KEY;
 
 // Trust proxy (behind nginx/cloudflare) — correct req.ip for rate limiting
 app.set("trust proxy", 1);
 
-// ── Basic Auth (opsional, untuk personal use) ──
-// Aktif HANYA kalau AUTH_USER & AUTH_PASS diisi di .env — dev tanpa keduanya bebas.
-const AUTH_USER = process.env.AUTH_USER;
-const AUTH_PASS = process.env.AUTH_PASS;
-if (AUTH_USER && AUTH_PASS) {
-  const authRealm = "Plix";
-  // Aset PWA bypass auth — manifest/sw/icon wajib diakses browser sebelum login
-  const PWA_FILES = new Set(["/manifest.webmanifest", "/sw.js", "/plix.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/favicon.ico"]);
-  app.use((req, res, next) => {
-    if (PWA_FILES.has(req.path)) return next();
-    const h = req.headers.authorization || "";
-    const want = Buffer.from(`${AUTH_USER}:${AUTH_PASS}`);
-    let ok = false;
-    try {
-      const got = Buffer.from(h.slice(6), "base64"); // "Basic xxx"
-      ok = got.length === want.length && timingSafeEqual(got, want);
-    } catch { ok = false; }
-    if (ok) return next();
-    res.setHeader("WWW-Authenticate", `Basic realm="${authRealm}"`);
-    return res.status(401).send("Login dibutuhkan untuk mengakses Plix.");
-  });
-  console.log("Basic Auth aktif (AUTH_USER terisi)");
-}
+// ─── Middleware ───
+app.use(cookieParser());
+app.use(express.json({ limit: "16kb" }));
 
+// Request logger with request ID tracking
+app.use(requestLogger);
+
+// ─── Sentry Error Handler ───
+// (Sentry is initialized in logger.js if SENTRY_DSN is set)
+
+// ─── Health Check Endpoint ───
+app.get("/health", async (req, res) => {
+  const checks = {
+    status: "ok",
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    memory: process.memoryUsage(),
+    mongodb: isDbReady() ? "connected" : "disconnected",
+    redis: redisReady ? "connected" : "disconnected",
+    tmdb: TMDB_KEY ? "configured" : "missing",
+  };
+  
+  // Check upstream connectivity (non-blocking)
+  const upstreamChecks = await Promise.allSettled([
+    fetch("https://api.themoviedb.org/3/configuration?api_key=" + TMDB_KEY, { signal: AbortSignal.timeout(3000) }).then(r => r.ok ? "ok" : "degraded"),
+    fetch("https://opalescentoblivion.space/generate.php", { signal: AbortSignal.timeout(3000) }).then(r => r.ok ? "ok" : "degraded"),
+  ]);
+  
+  checks.upstream = {
+    tmdb: upstreamChecks[0].status === "fulfilled" ? upstreamChecks[0].value : "unreachable",
+    cdn: upstreamChecks[1].status === "fulfilled" ? upstreamChecks[1].value : "unreachable",
+  };
+  
+  const allHealthy = checks.mongodb === "connected" && checks.redis === "connected" && checks.tmdb === "configured";
+  res.status(allHealthy ? 200 : 503).json(checks);
+});
+
+// ─── Auth Routes ───
+app.post("/api/auth/login", async (req, res) => {
+  const { username, password } = req.body || {};
+  const expectedUser = process.env.AUTH_USER;
+  const expectedPassHash = process.env.AUTH_PASS_HASH;
+  
+  if (!expectedUser || !expectedPassHash) {
+    return res.status(500).json({ error: "Auth not configured on server" });
+  }
+  
+  if (username !== expectedUser) {
+    return res.status(401).json({ error: "Invalid credentials" });
+  }
+  
+  const valid = await verifyPassword(password, expectedPassHash);
+  if (!valid) {
+    return res.status(401).json({ error: "Invalid credentials" });
+  }
+  
+  const accessToken = await createAccessToken({ sub: username, role: "user" });
+  const refreshToken = await createRefreshToken({ sub: username, role: "user" });
+  setAuthCookies(res, accessToken, refreshToken);
+  
+  res.json({ ok: true, user: { username, role: "user" } });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+  clearAuthCookies(res);
+  res.json({ ok: true });
+});
+
+app.get("/api/auth/me", authMiddleware, (req, res) => {
+  res.json({ user: { id: req.user.id, role: req.user.role } });
+});
+
+app.post("/api/auth/refresh", async (req, res) => {
+  const cookies = req.cookies || {};
+  const refreshToken = cookies.plix_rt;
+  
+  if (!refreshToken) {
+    return res.status(401).json({ error: "No refresh token" });
+  }
+  
+  const { valid, payload, error } = await verifyRefreshToken(refreshToken);
+  if (!valid) {
+    clearAuthCookies(res);
+    return res.status(401).json({ error: error || "Refresh token expired" });
+  }
+  
+  const accessToken = await createAccessToken({ sub: payload.sub, role: payload.role });
+  res.cookie("plix_at", accessToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 15 * 60 * 1000,
+  });
+  
+  res.json({ ok: true });
+});
+// ─── JWT Auth Middleware (applied globally, but PWA files bypass) ───
+const PWA_FILES = new Set(["/manifest.webmanifest", "/sw.js", "/plix.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png", "/favicon.ico", "/health"]);
+
+// Optional auth for all routes (attaches req.user if valid token)
+app.use(optionalAuth);
+
+// CSRF protection for mutating routes
+app.use("/api/", validateCsrfToken);
 // ── Redis (optional) — cache + rate limit tersinkronisasi antar instance ──
 // Jika Redis mati/tidak ada: aplikasi TETAP jalan, fallback ke in-memory.
 const redis = createClient({
@@ -64,15 +170,15 @@ const redis = createClient({
 });
 let redisReady = false;
 redis.on("error", (err) => {
-  if (redisReady) console.error("Redis error:", err.message);
+  if (redisReady) logger.error("Redis error:", { error: err.message });
   redisReady = false;
 });
 redis.on("ready", () => {
   redisReady = true;
-  console.log("Redis connected — cache & rate limit shared");
+  logger.info("Redis connected — cache & rate limit shared");
 });
 redis.connect().catch((err) =>
-  console.warn(`Redis unavailable (${err.message}) — fallback in-memory, tanpa cache shared`)
+  logger.warn(`Redis unavailable (${err.message}) — fallback in-memory, tanpa cache shared`)
 );
 
 // ── Cache TMDB: Redis TTL 24 jam, fallback in-memory 5 menit ──
@@ -163,6 +269,7 @@ app.use((req, res, next) => {
 app.use("/api/events", express.json({ limit: "16kb" }));
 app.use("/api/request-movie", express.json({ limit: "16kb" }));
 app.use("/api/translate", express.json({ limit: "64kb" }));
+app.use("/api/stream-prewarm", express.json({ limit: "16kb" }));
 
 // ── Events API (analytics → MongoDB, fallback in-memory saat DB mati) ──
 const events = [];
@@ -274,7 +381,7 @@ app.get(
       res.json(data);
     } catch (err) {
       // DB mati / TMDB error → fallback fetch murni TMDB
-      console.error(`[api/media] error fetching ${type}/${id}:`, err && (err.stack || err.message || err));
+      logger.error(`[api/media] error fetching ${type}/${id}:`, { error: err && (err.stack || err.message || err) });
       res.status(502).json({ error: `Aggregator gagal (${err.message || 'unknown error'})` });
     }
   }
@@ -408,7 +515,7 @@ async function getCdnToken() {
 
 app.get(
   "/api/stream-source",
-  rateLimit({ windowMs: 60_000, max: 60, label: "stream" }),
+  rateLimit({ windowMs: 60_000, max: 30, label: "stream" }),
   async (req, res) => {
     try {
       const { type, imdb, tmdb, s, e, stream_urls } = req.query;
@@ -456,6 +563,48 @@ app.get(
       res.json(result);
     } catch (err) {
       res.status(502).json({ error: `Gagal ambil sumber stream (${err.message})` });
+    }
+  }
+);
+
+// Pre-warm endpoint - called on hover to pre-fetch stream sources
+app.post(
+  "/api/stream-prewarm",
+  rateLimit({ windowMs: 60_000, max: 30, label: "prewarm" }),
+  async (req, res) => {
+    try {
+      const { type, imdb, tmdb, s, e } = req.body;
+      if (type !== "movie" && type !== "tv") {
+        return res.status(400).json({ error: "type wajib movie|tv" });
+      }
+      if (!imdb && !tmdb) return res.status(400).json({ error: "imdb atau tmdb wajib" });
+
+      // Fire and forget - warm the cache AND pre-fetch embed pages
+      const warmPromise = getAggregatedStreamSources({
+        type,
+        imdb: imdb || undefined,
+        tmdb: tmdb ? Number(tmdb) : undefined,
+        season: s ? Number(s) : undefined,
+        episode: e ? Number(e) : undefined,
+      }).then(async (result) => {
+        // Pre-fetch embed pages for faster iframe loading
+        if (result?.sources) {
+          for (const src of result.sources) {
+            if (src.embedUrl && src.embedUrl.startsWith("http")) {
+              // Fire and forget - just warm the embed page in browser cache
+              fetch(src.embedUrl, { 
+                method: "HEAD", 
+                headers: { "User-Agent": UA },
+                signal: AbortSignal.timeout(5000)
+              }).catch(() => {}); // Ignore errors
+            }
+          }
+        }
+      }).catch(() => {}); // Ignore errors
+
+      res.json({ ok: true, message: "Pre-warming started" });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
     }
   }
 );
@@ -539,7 +688,18 @@ app.use((err, req, res, next) => {
   res.status(502).json({ error: "Upstream request failed" });
 });
 
-const server = app.listen(PORT, () => console.log(`UpelFilm server → http://localhost:${PORT}`));
+const server = app.listen(PORT, () => {
+  logger.info(`UpelFilm server → http://localhost:${PORT}`);
+  // Notify systemd that service is ready (Type=notify)
+  if (process.env.NOTIFY_SOCKET) {
+    const dgram = require('dgram');
+    const sock = dgram.createSocket('unix_dgram');
+    sock.send('READY=1', 0, 7, process.env.NOTIFY_SOCKET, (err) => {
+      if (err) logger.warn('Systemd notify failed:', err.message);
+      sock.close();
+    });
+  }
+});
 
 // MongoDB (optional) — koneksi async, tidak memblokir startup; fallback in-memory jika gagal
 connectDb();
@@ -548,25 +708,25 @@ connectDb();
 // + run 1x instan saat start (2 judul pertama) sebagai bukti jalan.
 setTimeout(async () => {
   if (!isDbReady()) {
-    console.warn("[CRON] MongoDB belum siap — cron dilewati.");
+    logger.warn("[CRON] MongoDB belum siap — cron dilewati.");
     return;
   }
   try {
     startCron();
   } catch (err) {
-    console.error('[CRON] Gagal memulai scheduler:', err && (err.stack || err.message || err));
+    logger.error('[CRON] Gagal memulai scheduler:', { error: err && (err.stack || err.message || err) });
   }
   try {
     await syncTrendingDrakor({ limit: 2 });
   } catch (err) {
-    console.error('[CRON] Simulasi gagal:', err && (err.stack || err.message || err));
+    logger.error('[CRON] Simulasi gagal:', { error: err && (err.stack || err.message || err) });
   }
 }, 3000);
 
 // Graceful shutdown — tutup koneksi bersih saat SIGINT/SIGTERM
 for (const sig of ["SIGINT", "SIGTERM"]) {
   process.on(sig, () => {
-    console.log(`\n${sig} received — shutting down...`);
+    logger.info(`${sig} received — shutting down...`);
     server.close(() => {
       redis.quit().catch(() => {});
       mongoose.disconnect().catch(() => {});
@@ -579,7 +739,7 @@ for (const sig of ["SIGINT", "SIGTERM"]) {
 // Anti-crash: jangan biarkan unhandled rejection/exception mematikan server diam-diam.
 // 500 harus muncul di log, bukan server mati tanpa jejak.
 process.on("unhandledRejection", (err) => {
-  console.error("[unhandledRejection]", err && (err.stack || err.message || err));
+  logger.error("[unhandledRejection]", { error: err && (err.stack || err.message || err) });
 });
 process.on("uncaughtException", (err) => {
   console.error("[uncaughtException]", err && (err.stack || err.message || err));

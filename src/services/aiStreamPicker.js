@@ -1,12 +1,10 @@
-// aiStreamPicker.js — test sumber embed paralel (batch 3) via iframe tersembunyi,
-// pilih skor tertinggi. Skor = base kualitas − penalti waktu respons.
-// v2: test SEMUA sumber (tidak early termination) untuk hasil lebih akurat.
+
 const TIMEOUT_MS = 8000;
 const BATCH = 4;
 
 class AIStreamPicker {
   constructor() {
-    this.cache = new Map(); // key: url → { score, ms }
+    this.cache = new Map();
     this.statusCb = null;
   }
 
@@ -17,17 +15,12 @@ class AIStreamPicker {
   #emit(payload) {
     try {
       this.statusCb?.(payload);
-    } catch { /* callback UI error — jangan ganggu picking */ }
+    } catch { }
   }
 
   clearCache() {
     this.cache.clear();
   }
-
-  /**
-   * Test satu URL: resolve saat iframe `load` (embed merespons), reject saat timeout.
-   * Catatan: cross-origin iframe tak bisa diverifikasi lebih dalam — load = sinyal terbaik.
-   */
   #testSource(url) {
     return new Promise((resolve, reject) => {
       const frame = document.createElement("iframe");
@@ -68,22 +61,15 @@ class AIStreamPicker {
     try {
       await this.#testSource(key);
       const ms = performance.now() - t0;
-      // Penalti waktu: 10ms latensi ≈ 0.1 skor, maks penalti 30
       const score = Math.max(0, source.baseScore - Math.min(30, ms / 100));
       this.cache.set(key, { score });
       startedAt.set(key, ms);
       return { ...source, score };
     } catch {
-      this.cache.set(key, { score: -1 }); // gagal/timeout
+      this.cache.set(key, { score: -1 }); 
       return { ...source, score: -1 };
     }
   }
-
-  /**
-   * @param {Array<{id,name,url,cc,quality,baseScore}>} sources
-   * @param {(info:{tested:number,total:number,current?:string})=>void} [onProgress]
-   * @returns {Promise<{best:object|null, all:object[]}|null>} best source + all valid sources sorted
-   */
   async pickBestSource(sources, onProgress) {
     const total = sources.length;
     let tested = 0;
@@ -100,7 +86,6 @@ class AIStreamPicker {
       onProgress?.({ tested, total, current: scored.map((s) => s.name).join(", ") });
     }
 
-    // Sort semua hasil, pilih skor tertinggi (>= 0 artinya iframe load)
     const valid = results.filter((r) => r.score >= 0).sort((a, b) => b.score - a.score);
     const best = valid[0];
     if (!best) {

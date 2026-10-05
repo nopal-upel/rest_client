@@ -1,5 +1,4 @@
-// SubtitleOverlay.jsx — stateless renderer for active subtitle cues
-// Netflix style: white text, heavy text-shadow (no box), soft fade.
+
 export default function SubtitleOverlay({ cues, bottom }) {
   if (!cues.length) return null;
   return (

@@ -1,6 +1,4 @@
-// src/layouts/MainLayout.jsx
-// Layout wrapper — abstraksi ScrollProgress + DockRail + Navbar + slot halaman.
-// Arsitektur: App.jsx hanya routing; seluruh chrome layout di sini.
+
 import Navbar from "../components/Navbar";
 import ScrollProgress from "../components/ScrollProgress";
 
@@ -15,15 +13,22 @@ export default function MainLayout({ children }) {
         overflowX: "hidden",
       }}
     >
-      {/* ── Film grain overlay ─────────────────── */}
+      {}
       <div className="film-grain" aria-hidden="true" />
 
-      {/* ── Scroll Progress Bar ─────────────────── */}
+      {}
       <ScrollProgress />
 
-      {/* ── Main Content ────────────────────────── */}
-      <div className="app-main" style={{ position: "relative", zIndex: 10 }}>
-        <Navbar />
+      {}
+      <Navbar />
+
+      {}
+      <div className="app-main" style={{ 
+        position: "relative", 
+        zIndex: 10,
+        paddingTop: "calc(72px + env(safe-area-inset-top, 0px))",
+        minHeight: "100dvh",
+      }}>
         {children}
       </div>
     </div>

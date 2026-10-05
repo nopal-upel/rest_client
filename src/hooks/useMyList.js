@@ -1,4 +1,4 @@
-// src/hooks/useMyList.js — Daftar Saya (localStorage) shared logic
+
 import { useState, useCallback } from "react";
 
 const KEY = "myList";
@@ -9,7 +9,7 @@ export default function useMyList() {
   const read = () => {
     try {
       const raw = JSON.parse(localStorage.getItem(KEY));
-      return Array.isArray(raw) ? raw : []; // validasi: data korup → reset
+      return Array.isArray(raw) ? raw : [];
     } catch {
       return [];
     }

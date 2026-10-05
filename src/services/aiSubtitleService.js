@@ -1,5 +1,5 @@
-// aiSubtitleService.js — subtitle SRT/VTT untuk player iframe (tanpa akses video element).
-// Waktu video di-estimasi via updateTime() dari luar (setInterval di komponen).
+
+
 const LANGS = [
   { code: "id", name: "Indonesia", flag: "🇮🇩" },
   { code: "en", name: "English", flag: "🇬🇧" },
@@ -14,7 +14,7 @@ const LANGS = [
 ];
 
 function tsToSeconds(ts) {
-  // HH:MM:SS,mmm (SRT) atau HH:MM:SS.mmm / MM:SS.mmm (VTT)
+  
   const m = ts.trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})[.,](\d{1,3})$/);
   if (!m) return NaN;
   const [, h, min, s, ms] = m;
@@ -37,7 +37,7 @@ export function parseSRT(text) {
 }
 
 export function parseVTT(text) {
-  return parseSRT(text); // parser sama — regex waktu sudah terima `.` dan `,`
+  return parseSRT(text); 
 }
 
 class AISubtitleService {
@@ -48,10 +48,7 @@ class AISubtitleService {
     this.lastCue = null;
   }
 
-  /**
-   * Ambil subtitle dari OpenSubtitles; fallback null bila gagal/tak ada key.
-   * @returns {Promise<{cues:number, lang:string}|null>}
-   */
+  
   async loadSubtitles(tmdbId, lang = "id", mediaType = "movie", options = {}) {
     this.reset();
     const key = import.meta.env.VITE_OPENSUBTITLES_API_KEY;
@@ -137,7 +134,7 @@ class AISubtitleService {
     });
   }
 
-  /** Dipanggil tiap tick (~250ms) dengan estimasi waktu video. */
+  
   updateTime(currentTimeSeconds) {
     if (!this.cues.length) return;
     const t = currentTimeSeconds + this.offset;
@@ -148,10 +145,10 @@ class AISubtitleService {
     }
   }
 
-  /** + = subtitle lebih lambat, − = lebih cepat */
+  
   setSyncOffset(seconds) {
     this.offset = seconds;
-    this.lastCue = undefined; // paksa re-evaluasi pada tick berikutnya
+    this.lastCue = undefined; 
   }
 
   get syncOffset() {

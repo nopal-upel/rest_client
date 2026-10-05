@@ -1,7 +1,7 @@
-// src/pages/TvDetail.jsx — Detail TV Series (mirip MovieDetail)
-import { useState, useEffect, useRef } from "react";
+
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, Link } from "react-router-dom";
-import { motion, useScroll, useTransform } from "framer-motion";
+import { motion, useScroll, useTransform } from "motion/react";
 import { fetchTvDetail, fetchPersonMovies, getTrailerEmbed, imgUrl, backdropUrl, fallbackImg } from "../api/tmdb";
 import ScrollReveal from "../components/ScrollReveal";
 import SectionTitle from "../components/SectionTitle";
@@ -10,7 +10,47 @@ import MovieCard from "../components/MovieCard";
 import TrailerCover from "../components/TrailerCover";
 import PlayerModal from "../components/PlayerModal";
 import useMyList from "../hooks/useMyList";
+import { Star, Clock, Calendar, Tag, Ticket, Play, X, Check, Plus } from "@phosphor-icons/react";
+function useStreamPrewarm() {
+  const timeoutRef = useRef(null);
+  const prewarmedRef = useRef(new Set());
+  
+  const prewarm = useCallback((movieId, imdbId, title, year, type) => {
+    if (!movieId || prewarmedRef.current.has(movieId)) return;
+    
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    timeoutRef.current = setTimeout(() => {
+      prewarmedRef.current.add(movieId);
+      fetch("/api/stream-prewarm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type, imdb: imdbId, tmdb: movieId, title, year }),
+        keepalive: true,
+      }).catch(() => {});
+    }, 300);
+  }, []);
+  
+  const cancelPrewarm = useCallback(() => {
+    if (timeoutRef.current) clearTimeout(timeoutRef.current);
+  }, []);
+  
+  return { prewarm, cancelPrewarm };
+}
+
 function InfoBadge({ label, value, index }) {
+  const icons = {
+    Skor: Star,
+    "Skor MyDramaList": Star,
+    Durasi: Clock,
+    Status: Tag,
+    Tahun: Calendar,
+    Rilis: Calendar,
+    Tipe: Ticket,
+    Musim: Calendar,
+    Episode: Clock,
+  };
+  const Icon = icons[label] || Tag;
+  
   return (
     <motion.div
       initial={{ opacity: 0, y: 12 }}
@@ -27,15 +67,18 @@ function InfoBadge({ label, value, index }) {
         border: "none",
       }}
     >
-      <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "#8f8b84", textTransform: "uppercase", letterSpacing: "0.06em" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+        <Icon weight="bold" size={14} color="#e8b84b" />
+        <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "#8f8b84", textTransform: "uppercase", letterSpacing: "0.06em" }}>
         {label}
       </span>
       <span style={{ fontSize: "0.95rem", fontWeight: 700, color: "#FAF7F0" }}>{value}</span>
+      </div>
     </motion.div>
   );
 }
 
-function DetailHero({ data, cover, trailer, season, setSeason, episode, setEpisode, onPlay, isInList, toggleMyList }) {
+function DetailHero({ data, cover, trailer, season, setSeason, episode, setEpisode, onPlay, isInList, toggleMyList, onPrewarm, onCancelPrewarm }) {
   const heroRef = useRef(null);
   const { scrollYProgress } = useScroll({ target: heroRef, offset: ["start start", "end start"] });
   const heroOpacity = useTransform(scrollYProgress, [0, 0.8], [1, 0]);
@@ -138,17 +181,24 @@ function DetailHero({ data, cover, trailer, season, setSeason, episode, setEpiso
               variant="ghost"
               size="md"
               onClick={onPlay}
-              style={{ borderRadius: "999px", background: "transparent", border: "1px solid rgba(255,255,255,0.35)", color: "#FAF7F0" }}
+              onMouseEnter={() => onPrewarm(data.id, data.imdb_id, data.title, data.year, "tv")}
+              onMouseLeave={onCancelPrewarm}
+              style={{ borderRadius: "999px", background: "transparent", border: "1px solid rgba(255,255,255,0.35)", color: "#FAF7F0", display: "flex", alignItems: "center", gap: "8px" }}
             >
-              {"▶ Tonton Sekarang"}
+              <Play weight="bold" size={16} color="#f2d38a" />
+              <span>Tonton Sekarang</span>
             </Button3D>
             <Button3D
               variant={isInList ? "success" : "ghost"}
               size="md"
               onClick={toggleMyList}
-              style={{ borderRadius: "999px", background: "transparent" }}
+              style={{ borderRadius: "999px", background: "transparent", display: "flex", alignItems: "center", gap: "8px" }}
             >
-              {isInList ? "✓ Di Daftar Saya" : "+ Daftar Saya"}
+              {isInList ? (
+                <span style={{display:"flex",alignItems:"center",gap:"6px"}}><Check weight="bold" size={16} color="#7fd6a4" /> Di Daftar Saya</span>
+              ) : (
+                <span style={{display:"flex",alignItems:"center",gap:"6px"}}><Plus weight="bold" size={16} color="#e8b84b" /> Daftar Saya</span>
+              )}
             </Button3D>
           </div>
         </motion.div>
@@ -169,6 +219,7 @@ export default function TVDetail() {
   const [actorMovies, setActorMovies] = useState([]);
   const [actorLoading, setActorLoading] = useState(false);
   const { isInList, setIsInList, check, toggle } = useMyList();
+  const { prewarm, cancelPrewarm } = useStreamPrewarm();
 
   const toggleMyList = () => toggle({ ...data, kind: "tv" });
 
@@ -249,7 +300,7 @@ export default function TVDetail() {
   const trailer = getTrailerEmbed(data);
 
   return (
-    <div style={{ minHeight: "100dvh", color: "#FAF7F0" }}>
+    <div style={{ minHeight: "100dvh", color: "#FAF7F0", display: "flex", flexDirection: "column" }}>
       <DetailHero
         data={data}
         cover={cover}
@@ -261,10 +312,12 @@ export default function TVDetail() {
         onPlay={() => setPlayerOpen(true)}
         isInList={isInList}
         toggleMyList={toggleMyList}
+        onPrewarm={prewarm}
+        onCancelPrewarm={cancelPrewarm}
       />
 
-      <div style={{ maxWidth: "1280px", margin: "0 auto", padding: "3rem 2rem 4rem" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "12px", marginBottom: "3rem" }}>
+      <div style={{ maxWidth: "1280px", margin: "0 auto", padding: "3rem 2rem 4rem", flex: 1, overflow: "auto" }}>
+        <div className="info-badge-grid" style={{ marginBottom: "3rem" }}>
           <InfoBadge label="Skor" value={data.vote_average ? data.vote_average.toFixed(1) : "N/A"} index={0} />
           {data.mdl?.mdl_score && (
             <InfoBadge label="Skor MyDramaList" value={`⭐ ${data.mdl.mdl_score}`} index={1} />
@@ -415,7 +468,7 @@ export default function TVDetail() {
         )}
       </div>
 
-      {/* Modal filmografi aktor */}
+      {}
       {actor && (
         <div
           onClick={() => setActor(null)}
@@ -468,9 +521,12 @@ export default function TVDetail() {
                   cursor: "pointer",
                   fontSize: "1rem",
                   flexShrink: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
-                ✕
+                <X weight="bold" size={20} />
               </button>
             </div>
 
@@ -504,7 +560,7 @@ export default function TVDetail() {
         </div>
       )}
 
-      {/* Player modal — stream TV via PlayerModal */}
+      {}
       {playerOpen && (
         <PlayerModal
           movieId={data.id}

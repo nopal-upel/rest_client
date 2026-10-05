@@ -11,7 +11,6 @@ function navLinks() {
   ];
 }
 
-// Dropdown kategori — Netflix style: semua konten reachable dari navbar
 const CATEGORY_MENUS = [
   {
     label: "Film",
@@ -78,7 +77,6 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Kategori genres — data existing dari TMDB, dipakai di Navbar (referensi: sidebar/category nav)
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -92,7 +90,6 @@ export default function Navbar() {
     return () => { alive = false; };
   }, []);
 
-  // Global search suggestions (Netflix style: mix movie+tv, min 2 chars, debounce 300ms)
   useEffect(() => {
     if (searchQuery.trim().length < 2) {
       setSearchSuggestions([]);
@@ -116,7 +113,7 @@ export default function Navbar() {
                 return null;
               })
               .filter(Boolean);
-          // Mix movie + tv, urut relevansi, ambil 8 paling relevan
+          
           const mixed = [...rank(g.movie).map((x) => ({ ...x, kind: "movie" })), ...rank(g.tv).map((x) => ({ ...x, kind: "tv" }))]
             .sort((a, b) => b.s - a.s)
             .slice(0, 8)
@@ -130,11 +127,10 @@ export default function Navbar() {
       } finally {
         if (alive) setSearchLoading(false);
       }
-    }, 300); // Debounce 300ms
+    }, 300); 
     return () => { alive = false; clearTimeout(timer); ctrl.abort(); };
   }, [searchQuery]);
 
-  // Click outside to close suggestions
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (searchInputRef.current && !searchInputRef.current.contains(e.target) &&
@@ -155,7 +151,7 @@ export default function Navbar() {
   };
 
   const handleSuggestionClick = (item) => {
-    // TV → halaman detail TV
+    
     if (item.kind === "tv") {
       navigate(`/tv/${item.id}`);
     } else {
@@ -196,7 +192,7 @@ export default function Navbar() {
           transition: "height 0.3s ease",
         }}
       >
-        {/* Logo */}
+        {}
         <div style={{ display: "flex", alignItems: "center", gap: "1.4rem" }}>
           <Link
             to="/"
@@ -214,7 +210,7 @@ export default function Navbar() {
               Plix
             </span>          </Link>
 
-          {/* Links */}
+          {}
           <nav className="nav-desktop" style={{ display: "flex", gap: "1.3rem", alignItems: "center" }}>
             {links.map((l) => (
               <NavLink
@@ -253,7 +249,7 @@ export default function Navbar() {
               </NavLink>
             ))}
 
-            {/* Dropdown kategori — Film/Series/Anime/Drakor/TV */}
+            {}
             {CATEGORY_MENUS.map((menu) => (
               <div
                 key={menu.label}
@@ -332,7 +328,7 @@ export default function Navbar() {
               </div>
             ))}
 
-            {/* Genres dropdown — referensi: kategori/browse */}
+            {}
             {genres.length > 0 && (
               <div
                 style={{ position: "relative" }}
@@ -412,7 +408,7 @@ export default function Navbar() {
           </nav>
         </div>
 
-        {/* Right: search + avatar */}
+        {}
         <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
           <div className="nav-search" style={{ position: "relative" }} ref={searchInputRef}>
             <form onSubmit={handleSearchSubmit} style={{ position: "relative" }}>
@@ -453,7 +449,7 @@ export default function Navbar() {
               )}
             </form>
 
-            {/* Suggestions dropdown - quick suggestions (Netflix style) */}
+            {}
             <AnimatePresence>
               {showSuggestions && searchSuggestions.length > 0 && (
                 <motion.div
@@ -568,7 +564,7 @@ export default function Navbar() {
             P
           </div>
 
-          {/* Hamburger — mobile only */}
+          {}
           <button
             aria-label="Menu"
             onClick={() => setMenuOpen((v) => !v)}
@@ -589,7 +585,7 @@ export default function Navbar() {
         </div>
       </div>
 
-      {/* Mobile overlay menu */}
+      {}
       <AnimatePresence>
         {menuOpen && (
           <motion.div

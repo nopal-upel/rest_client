@@ -1,11 +1,10 @@
-// src/components/Button3D.jsx
-// Button dengan efek 3D press (translateZ + shadow) dan glow
-import { motion } from "framer-motion";
+
+import { motion } from "motion/react";
 
 export default function Button3D({
   children,
   onClick,
-  variant = "primary", // "primary" | "ghost" | "danger" | "success"
+  variant = "primary",
   size = "md",
   style = {},
   disabled = false,
@@ -83,7 +82,7 @@ export default function Button3D({
       }}
       className={className}
     >
-      {/* Shimmer effect on hover */}
+      {}
       <motion.span
         style={{
           position: "absolute",

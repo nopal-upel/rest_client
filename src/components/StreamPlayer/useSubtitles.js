@@ -1,11 +1,8 @@
-// Subtitle fetch/parse/translate/offset/auto-sync logic.
-// WebAudio auto-sync (startAutoSync) preserved exactly.
+
 import { useEffect, useRef, useState, useCallback } from "react";
 
 const SUB_PROXY = "/api/sub";
 const SC_PROXY = "/api/sc";
-
-/* ---------- minimal zip (single-file, deflate/stored) via native DecompressionStream ---------- */
 async function unzipFirst(buf) {
   const u8 = new Uint8Array(buf);
   const dv = new DataView(buf);
@@ -28,8 +25,6 @@ async function unzipFirst(buf) {
   }
   return out;
 }
-
-/* ---------- SRT parse/build + Google Translate fallback ---------- */
 function stripHtml(s) {
   return s
     .replace(/<[^>]*>/g, "")
@@ -61,8 +56,6 @@ function parseSrt(srt) {
   }
   return blocks;
 }
-
-// Parse cue timestamp string ("HH:MM:SS.mmm" or "MM:SS.mmm" or with comma) → seconds
 function parseCueTime(ts) {
   const m = ts.trim().match(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})[,.](\d{3})/);
   if (!m) return 0;
@@ -77,7 +70,6 @@ function blocksToCues(blocks) {
   }).filter((c) => c.end > c.start);
 }
 
-// Shift semua timestamp SRT/VTT cue sebesar sec (detik, bisa negatif) — universal.
 function shiftCue(cue, sec) {
   return cue.replace(/(?:(\d{2}):)?(\d{2}):(\d{2})[,.](\d{3})/g, (_m, h, mi, s, ms) => {
     const t = (+h || 0) * 3600 + +mi * 60 + +s + (+ms / 1000) + sec;
@@ -90,8 +82,6 @@ function shiftCue(cue, sec) {
   });
 }
 
-// ── Auto-sync: potong "era intro" (logo studio, credit pembuka) supaya sub
-// pertama muncul pas konten mulai — tanpa UI, murni heuristik timing.
 const INTRO_MAX = 60;
 const INTRO_GAP = 90;
 const LEAD_MIN = 8;
@@ -117,14 +107,6 @@ function autoAlignIntro(blocks, opts) {
   return kept;
 }
 
-/* ── Auto-sync subtitle via korelasi audio ↔ cue ──
- * Subtitle yify di-sync ke release tertentu (WEB-DL), video vidsrcme bisa
- * release lain (YTS WEBRip dll) → offset konstan per film, beda antar film.
- * Algoritma: sample energy frekuensi suara (300Hz–3kHz, band dialog) tiap 0.5s
- * sambil video jalan; cari offset yg membuat subtitle aktif bertepatan dgn
- * suara manusia (korelasi silang, z-score). Aman: jika CORS-tainted, data
- * kosong, atau pola tak jelas → batal diam, tanpa efek samping.
- */
 function startAutoSync(video, cues, onOffset) {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC || !video || !cues || cues.length < 5) return null;
@@ -137,20 +119,16 @@ function startAutoSync(video, cues, onOffset) {
       analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
       src.connect(analyser);
-      src.connect(ctx.destination); // wajib — audio tetap keluar
-      // JANGAN ctx.close()/disconnect saat selesai: MediaElementSource
-      // disconnect memutus rantai audio video secara permanen (bug lama).
-      // Biarkan context hidup — video tetap bersuara, hanya analyser berhenti.
+      src.connect(ctx.destination);
       if (ctx.state === "suspended") ctx.resume();
       const freq = new Uint8Array(analyser.frequencyBinCount);
       const sr = ctx.sampleRate || 48000;
       const lo = Math.max(0, Math.floor((300 / (sr / 2)) * analyser.frequencyBinCount));
       const hi = Math.min(analyser.frequencyBinCount - 1, Math.ceil((3000 / (sr / 2)) * analyser.frequencyBinCount));
-      const BIN = 0.5; // detik per bin
-      const MIN_N = 40; // ~20 dtk data minimum
-      const MAX_N = 240; // berhenti ~120 dtk video
-      const speech = []; // sparse: speech[binIdx] = energy
-      // Watchdog: jika video pause lama sebelum data cukup, berhenti diam.
+      const BIN = 0.5;
+      const MIN_N = 40;
+      const MAX_N = 240;
+      const speech = [];
       const watchdog = setTimeout(() => { if (!cancelled) finish(); }, 150_000);
       const scan = () => {
         if (cancelled) return;
@@ -178,13 +156,12 @@ function startAutoSync(video, cues, onOffset) {
         cancelled = true;
         clearTimeout(watchdog);
         cancelAnimationFrame(raf);
-        // jangan disconnect src — audio harus tetap jalan
         const idxArr = [], spArr = [];
         speech.forEach((v, i) => { if (v !== undefined) { idxArr.push(i); spArr.push(v); } });
         const n = idxArr.length;
         if (n < MIN_N) return;
         const tot = spArr.reduce((a, b) => a + b, 0);
-        if (tot <= 0) return; // CORS-tainted → data nol
+        if (tot <= 0) return;
         const T = Math.max(...idxArr) + 1;
         const cueActFull = new Uint8Array(T);
         for (const c of cues) {
@@ -192,8 +169,8 @@ function startAutoSync(video, cues, onOffset) {
           for (let i = Math.max(0, s); i <= en; i++) cueActFull[i] = 1;
         }
         const actN = cueActFull.reduce((a, b) => a + b, 0);
-        if (actN < T * 0.12 || actN > T * 0.9) return; // pola cue tak berguna
-        const K = Math.round(30 / BIN); // ±30 dtk
+        if (actN < T * 0.12 || actN > T * 0.9) return;
+        const K = Math.round(30 / BIN); 
         let bestK = 0, bestS = -Infinity, sumS = 0, cntS = 0;
         const scores = [];
         for (let k = -K; k <= K; k++) {
@@ -208,8 +185,8 @@ function startAutoSync(video, cues, onOffset) {
         const sd = Math.sqrt(scores.reduce((a, x) => a + (x - mean) ** 2, 0) / cntS);
         const prev = scoreAt(bestK - 1, n, idxArr, spArr, cueActFull);
         const next = scoreAt(bestK + 1, n, idxArr, spArr, cueActFull);
-        if (bestS <= prev || bestS <= next) return; // bukan puncak lokal
-        if (bestS - mean < 1.2 * sd) return; // puncak tak signifikan
+        if (bestS <= prev || bestS <= next) return;
+        if (bestS - mean < 1.2 * sd) return;
         onOffset(Math.round(bestK * BIN * 2) / 2);
       };
       raf = requestAnimationFrame(scan);
@@ -217,10 +194,10 @@ function startAutoSync(video, cues, onOffset) {
         cancelled = true;
         clearTimeout(watchdog);
         cancelAnimationFrame(raf);
-        // jangan disconnect src / close ctx — audio tetap jalan
+        
       };
     } catch {
-      cleanup = null; // AC gagal → diam
+      cleanup = null; 
     }
   };
   if (video.paused) {
@@ -232,9 +209,6 @@ function startAutoSync(video, cues, onOffset) {
   }
   return cleanup;
 }
-
-// Free Google Translate endpoint (no key). Proxy via server BFF (/api/translate).
-// Server handles batching internally (up to 500 lines) + caches 7 days.
 async function translateTexts(texts, from = "en", to = "id") {
   const out = new Array(texts.length);
   const BATCH = 100;
@@ -252,14 +226,14 @@ async function translateTexts(texts, from = "en", to = "id") {
 }
 
 export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, season, episode, sourceTagRef, setMsg, subsRef }) {
-  const subCuesRef = useRef([]); // [{start, end, text[]}] — original timing, no offset
-  const subMetaRef = useRef(null); // { label, blocks } — untuk rebuild saat offset berubah
+  const subCuesRef = useRef([]);
+  const subMetaRef = useRef(null);
   const subNoteTimerRef = useRef(null);
   const subOffsetRef = useRef(0);
-  const autoStopRef = useRef(null); // cleanup auto-sync
-  const autoSyncDoneRef = useRef(false); // sekali per film
-  const attachSubRef = useRef(null); // attachSub dari hook, dipanggil handler luar
-  const loadSubsRef = useRef(null); // loadSubsWithRetry dari effect per-film
+  const autoStopRef = useRef(null);
+  const autoSyncDoneRef = useRef(false);
+  const attachSubRef = useRef(null);
+  const loadSubsRef = useRef(null);
   const subFileRef = useRef(null);
 
   const [subLabel, setSubLabel] = useState(null);
@@ -270,37 +244,29 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
 
   const OFFSET_KEY = `upel:suboffset:${mImdb || mTmdb || ""}`;
 
-  // toast sementara, auto-hilang 4 detik
   const flashSubNote = useCallback((t) => {
     setSubNote(t);
     clearTimeout(subNoteTimerRef.current);
     subNoteTimerRef.current = setTimeout(() => setSubNote(null), 4000);
   }, []);
 
-  // ── Active cue computation: called on every timeupdate ──
-  // subCuesRef stores cues at ORIGINAL timing (no offset baked in).
-  // Offset is applied ONLY here in the filter — never anywhere else.
   const computeActiveCues = useCallback((currentTime) => {
     const offset = subOffsetRef.current;
     const cues = subCuesRef.current;
     if (!cues.length) { setActiveCues([]); return; }
-    // offset > 0 → subtitle should show LATER  → currentTime must reach (start + offset)
-    // offset < 0 → subtitle should show EARLIER → (start + offset) is sooner
+
     const active = cues.filter(
       (c) => currentTime >= c.start + offset && currentTime <= c.end + offset
     );
     setActiveCues(active);
   }, []);
 
-  // ── attachSub: stores ORIGINAL (unshifted) cues into subCuesRef ──
-  // Offset is applied solely inside computeActiveCues via subOffsetRef.
-  // Do NOT bake offset into cue timestamps here — that causes double-application.
   const attachSub = useCallback((blocks, label) => {
     subMetaRef.current = { label, blocks };
-    subCuesRef.current = blocksToCues(blocks); // original timing, no offset
+    subCuesRef.current = blocksToCues(blocks); 
     setSubLabel(label);
-    attachSubRef.current = attachSub; // expose untuk upload kustom
-    // Immediately render cues for current playback position
+    attachSubRef.current = attachSub; 
+    
     if (videoRef.current) computeActiveCues(videoRef.current.currentTime);
     if (!autoSyncDoneRef.current && videoRef.current) {
       autoSyncDoneRef.current = true;
@@ -310,23 +276,21 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
             autoStopRef.current = null;
             subOffsetRef.current = off;
             setSubOffset(off);
-            try { localStorage.setItem(OFFSET_KEY, String(off)); } catch { /* ignore */ }
+            try { localStorage.setItem(OFFSET_KEY, String(off)); } catch {  }
             flashSubNote(`Subtitle disinkronkan otomatis (${(off > 0 ? "+" : "") + off}s)`);
             computeActiveCues(videoRef.current?.currentTime || 0);
           }) || null;
         }
-      } catch { /* ignore */ }
+      } catch {  }
     }
     return true;
   }, [computeActiveCues, flashSubNote, OFFSET_KEY, videoRef]);
 
-  // ── per-film effect: subtitle auto-fetch & smart ranking ──
   useEffect(() => {
     let cancelled = false;
     let subTries = 0;
     const MAX_SUB_TRIES = 6;
 
-    // Retry loop: film baru sering belum punya sub
     async function loadSubsWithRetry(imdb) {
       if (cancelled) return;
       const found = await loadSubs(imdb);
@@ -342,7 +306,7 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
     }
 
     async function loadSubs(imdb) {
-      // Tier 1: YIFY native Indonesian
+      
       try {
         const html = await (await fetch(`${SUB_PROXY}/movie-imdb/${imdb}`)).text();
         const links = (re) => [...html.matchAll(re)].map((x) => x[1]);
@@ -357,7 +321,6 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
           return attachSub(aligned, "Bahasa Indonesia (OpenSubtitles)");
         }
 
-        // Tier 2: YIFY English/Malay → auto-translate
         const fb = links(/\/subtitles\/([^"]*(?:english|malay)-yify-\d+)/g);
         for (const link of fb) {
           const srt = await fetchSubSrt(link);
@@ -371,13 +334,12 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
           return attachSub(translated, "Bahasa Indonesia (terjemahan)");
         }
       } catch {
-        /* subs optional — don't block playback */
+        
       }
 
-      // Tier 3: subtitlecat.com fallback (OpenSubtitles REST v1 is dead — removed)
       try {
         if (!title) return false;
-        // Bersihkan judul: buang suffix episode ("— S1 E1"), tahun dalam kurung
+        
         const base = title
           .replace(/\((\d{4})\)/g, "")
           .replace(/[—\-–].*$/, "")
@@ -388,7 +350,7 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
           .trim()
           .split(/\s+/)
           .filter(Boolean);
-        // Query tambah season/episode agar subtitlecat return episode yang benar
+        
         const epTag = season && episode ? ` S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}` : "";
         const q = encodeURIComponent(`${base} ${year || ""}${epTag}`.trim());
         const sh = await (await fetch(`${SC_PROXY}/index.php?search=${q}`)).text();
@@ -403,9 +365,9 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
           let n = 0;
           if (year && s.includes(String(year))) n += 40;
           for (const w of words) if (w.length > 2 && s.includes(w)) n += 10;
-          // Konten dewasa → diskualifikasi (parody "XXX", Onlyfans, dll)
+          
           if (/xxx|porn|onlyfans|\bx\s*t\d|hentai|erotic|\(x\)/.test(s)) n -= 300;
-          // Episode: match eksplisit = kuat; episode lain = kalah
+          
           const epM = s.match(/s(\d{1,2})e(\d{1,2})/);
           if (epM) {
             if (wantEp && epM[1].padStart(2, "0") === String(season).padStart(2, "0") && epM[2].padStart(2, "0") === String(episode).padStart(2, "0")) n += 120;
@@ -435,7 +397,7 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
             const trimmed = autoAlignIntro(blocks, { leadShift: sourceTagRef.current?.code !== "HD" });
             const translated = await translateBlocksToBlocks(trimmed);
             if (translated) return attachSub(translated, "Bahasa Indonesia (terjemahan)");
-          } catch { /* coba kandidat berikutnya */ }
+          } catch {  }
         }
         return false;
       } catch {
@@ -443,7 +405,6 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
       }
     }
 
-    // fetch zip → first .srt file, or null
     async function fetchSubSrt(link) {
       try {
         const res = await fetch(`${SUB_PROXY}/subtitle/${link}.zip`);
@@ -456,7 +417,6 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
       } catch { return null; }
     }
 
-    // Translate blocks, return translated blocks (not VTT — we use overlay now)
     async function translateBlocksToBlocks(blocks) {
       try {
         if (!blocks.length) return null;
@@ -479,7 +439,6 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
     };
   }, [mImdb, mTmdb, title, year, season, episode, sourceTagRef, setMsg, videoRef, attachSub, OFFSET_KEY]);
 
-  // expose API ke useVideoStream (via ref — avoid circular hook deps)
   useEffect(() => {
     subsRef.current = {
       computeActiveCues,
@@ -489,16 +448,14 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
     return () => { subsRef.current = null; };
   }, [subsRef, computeActiveCues, flashSubNote]);
 
-  // Load saved offset from localStorage on mount / film change
   useEffect(() => {
     try {
       const saved = +(localStorage.getItem(OFFSET_KEY) || 0);
-      subOffsetRef.current = saved; // set ref synchronously so first computeActiveCues is correct
+      subOffsetRef.current = saved; 
       setSubOffset(saved);
-    } catch { /* ignore */ }
+    } catch {  }
   }, [OFFSET_KEY]);
 
-  // Keep ref in sync with state, then recompute visible cues instantly
   useEffect(() => {
     subOffsetRef.current = subOffset;
     if (videoRef.current && subCuesRef.current.length) {
@@ -511,25 +468,23 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
     if (!v || !subMetaRef.current) return;
     setSubOffset((o) => {
       const n = o + dir * 1;
-      try { localStorage.setItem(OFFSET_KEY, String(n)); } catch { /* ignore */ }
+      try { localStorage.setItem(OFFSET_KEY, String(n)); } catch {  }
       return n;
     });
   }, [OFFSET_KEY, videoRef]);
 
-  // ── toggle subtitle on/off ──
   const toggleSubs = useCallback(() => {
     setSubsOn((on) => {
       const next = !on;
-      if (!next) setActiveCues([]); // sembunyikan segera
+      if (!next) setActiveCues([]); 
       else if (videoRef.current) computeActiveCues(videoRef.current.currentTime);
       return next;
     });
   }, [computeActiveCues, videoRef]);
 
-  // ── upload subtitle kustom (.srt) ──
   const onSubFile = useCallback((e) => {
     const f = e.target.files?.[0];
-    e.target.value = ""; // izinkan pilih file sama lagi
+    e.target.value = ""; 
     if (!f) return;
     const reader = new FileReader();
     reader.onload = () => {
@@ -545,7 +500,7 @@ export default function useSubtitles({ videoRef, mImdb, mTmdb, title, year, seas
 
   const resetOffset = useCallback(() => {
     setSubOffset(0);
-    try { localStorage.removeItem(OFFSET_KEY); } catch { /* ignore */ }
+    try { localStorage.removeItem(OFFSET_KEY); } catch {  }
   }, [OFFSET_KEY]);
 
   return {

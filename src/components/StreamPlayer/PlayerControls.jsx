@@ -1,5 +1,4 @@
-// PlayerControls.jsx — presentational bottom control bar (YouTube-style)
-// Pure UI: all state + handlers come via props. No video/hls access.
+
 const iconStyle = { display: "block" };
 const IconPlay = () => (
   <svg viewBox="0 0 24 24" width="24" height="24" style={iconStyle} fill="currentColor"><path d="M8 5v14l11-7z" /></svg>
@@ -93,6 +92,7 @@ export default function PlayerControls({
   subsOn, onToggleSubs, onSubFile,
   subLabel, subOffset, onNudge, onResetOffset,
   isPip, onTogglePip, isFs, onToggleFullscreen,
+  isEmbedMode,
 }) {
   return (
     <div
@@ -109,7 +109,7 @@ export default function PlayerControls({
         transition: "opacity 0.25s",
       }}
     >
-      {/* progress bar */}
+      {}
       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
         <input
           type="range"
@@ -126,7 +126,7 @@ export default function PlayerControls({
         </span>
       </div>
 
-      {/* buttons — sub sync sebaris dengan play/pause */}
+      {}
       <div style={{ display: "flex", alignItems: "center", gap: "1px", marginTop: "2px" }}>
         <button onClick={onTogglePlay} aria-label={playing ? "Pause" : "Play"} style={ctlBtn}>
           {playing ? <IconPause /> : <IconPlay />}
@@ -147,7 +147,7 @@ export default function PlayerControls({
 
         <div style={{ flex: 1 }} />
 
-        {/* Badge kualitas + pemilih resolusi — di samping CC */}
+        {}
         {sourceTag && (
           <span
             style={{
@@ -163,19 +163,54 @@ export default function PlayerControls({
             {sourceTag.label}
           </span>
         )}
+        {isEmbedMode && (
+          <span
+            style={{
+              fontSize: "0.62rem",
+              fontWeight: 700,
+              color: "#e8b84b",
+              background: "rgba(232,184,75,0.15)",
+              border: "1px solid rgba(232,184,75,0.3)",
+              padding: "3px 8px",
+              borderRadius: "999px",
+              letterSpacing: "0.03em",
+            }}
+            title="Mode embed iframe - kualitas ditentukan oleh provider"
+          >
+            EMBED
+          </span>
+        )}
         {levels.length > 1 && (
           <div style={{ position: "relative" }}>
             <button
               onClick={(e) => { e.stopPropagation(); onToggleQ(); }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+                  e.preventDefault();
+                  onToggleQ();
+                } else if (e.key === "Escape") {
+                  e.stopPropagation();
+                  onToggleQ();
+                }
+              }}
               style={{
                 fontSize: "0.72rem",
                 fontWeight: 700,
                 color: "#fff",
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.25)",
+                background: "rgba(232,184,75,0.15)",
+                border: "1px solid rgba(232,184,75,0.35)",
                 borderRadius: "999px",
-                padding: "4px 10px",
+                padding: "4px 12px",
                 cursor: "pointer",
+                transition: "all 0.2s ease",
+              }}
+              onMouseEnter={(e) => {
+                e.target.style.background = "rgba(232,184,75,0.25)";
+                e.target.style.borderColor = "#e8b84b";
+              }}
+              onMouseLeave={(e) => {
+                e.target.style.background = "rgba(232,184,75,0.15)";
+                e.target.style.borderColor = "rgba(232,184,75,0.35)";
               }}
             >
               {activeLabel} ▾
@@ -186,36 +221,91 @@ export default function PlayerControls({
                   position: "absolute",
                   bottom: "calc(100% + 8px)",
                   right: 0,
-                  background: "rgba(10,12,20,0.95)",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  borderRadius: "10px",
-                  padding: "6px",
-                  minWidth: "150px",
+                  background: "rgba(10,12,20,0.98)",
+                  border: "1px solid rgba(232,184,75,0.3)",
+                  borderRadius: "12px",
+                  padding: "8px",
+                  minWidth: "160px",
                   display: "flex",
                   flexDirection: "column",
-                  gap: "2px",
+                  gap: "3px",
+                  boxShadow: "0 8px 32px rgba(0,0,0,0.4), 0 0 0 1px rgba(232,184,75,0.1)",
+                  backdropFilter: "blur(12px)",
+                  WebkitBackdropFilter: "blur(12px)",
+                  zIndex: 10,
                 }}
+                role="menu"
               >
                 <button
                   onClick={(e) => { e.stopPropagation(); onAutoLevel(); }}
-                  style={{ ...qItem, color: quality === "auto" ? "#fff" : "rgba(255,255,255,0.75)" }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") { e.stopPropagation(); onToggleQ(); }
+                    else if (e.key === "ArrowDown") { e.preventDefault(); e.target.nextElementSibling?.focus(); }
+                  }}
+                  style={{
+                    ...qItem,
+                    color: quality === "auto" ? "#e8b84b" : "rgba(255,255,255,0.85)",
+                    background: quality === "auto" ? "rgba(232,184,75,0.15)" : "transparent",
+                    fontWeight: quality === "auto" ? 700 : 600,
+                    borderRadius: "8px",
+                    padding: "8px 12px",
+                  }}
+                  tabIndex={0}
+                  role="menuitem"
                 >
-                  {"Auto"}
+                  <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <span style={{ fontSize: "0.7rem", fontWeight: 700 }}>Auto</span>
+                    {quality === "auto" && (
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#e8b84b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    )}
+                  </span>
                 </button>
-                {[2160, 1440, 1080, 720, 480, 360, 240, 144].map((t) => {
+                {[2160, 1440, 1080, 720, 480, 360, 240, 144].map((t, idx) => {
                   const hit = levels.find((l) => l.h >= t);
+                  const isActive = quality === t + "p";
                   return (
                     <button
                       key={t}
                       disabled={!hit}
                       onClick={(e) => { e.stopPropagation(); if (hit) onSelectLevel(t); }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") { e.stopPropagation(); onToggleQ(); }
+                        else if (e.key === "ArrowDown") { e.preventDefault(); e.target.nextElementSibling?.focus(); }
+                        else if (e.key === "ArrowUp") { e.preventDefault(); e.target.previousElementSibling?.focus(); }
+                      }}
                       style={{
                         ...qItem,
-                        color: !hit ? "#475569" : quality === t + "p" ? "#fff" : "rgba(255,255,255,0.75)",
+                        color: !hit ? "#475569" : isActive ? "#e8b84b" : "rgba(255,255,255,0.85)",
+                        background: isActive ? "rgba(232,184,75,0.15)" : "transparent",
+                        fontWeight: isActive ? 700 : 600,
+                        borderRadius: "8px",
+                        padding: "8px 12px",
                         cursor: hit ? "pointer" : "not-allowed",
+                        transition: "all 0.15s ease",
                       }}
+                      onMouseEnter={(e) => {
+                        if (hit && !isActive) {
+                          e.target.style.background = "rgba(232,184,75,0.1)";
+                        }
+                      }}
+                      onMouseLeave={(e) => {
+                        if (hit && !isActive) {
+                          e.target.style.background = "transparent";
+                        }
+                      }}
+                      tabIndex={0}
+                      role="menuitem"
                     >
-                      {t}p{!hit ? ` (tidak tersedia)` : ""}
+                      <span style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                        <span style={{ fontSize: "0.7rem", fontWeight: 600 }}>{t}p</span>
+                        {isActive && (
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#e8b84b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <polyline points="20 6 9 17 4 12" />
+                          </svg>
+                        )}
+                      </span>
                     </button>
                   );
                 })}
@@ -224,7 +314,7 @@ export default function PlayerControls({
           </div>
         )}
 
-        {/* CC toggle + upload subtitle kustom */}
+        {}
         <button
           onClick={(e) => { e.stopPropagation(); onToggleSubs(); }}
           aria-label={subsOn ? "Nonaktifkan subtitle" : "Aktifkan subtitle"}

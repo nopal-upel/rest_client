@@ -1,6 +1,6 @@
-// src/pages/AllList.jsx — Semua [Anime/Series/Drakor]: grid infinite scroll, tanpa filter
+
 import { useParams } from "react-router-dom";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import useInfiniteMovies from "../hooks/useInfiniteMovies";
 import MovieCard from "../components/MovieCard";
 import ScrollReveal from "../components/ScrollReveal";
@@ -47,7 +47,7 @@ export default function AllList() {
         </div>
       </ScrollReveal>
 
-      <SectionTitle title={cfg.title} subtitle={`${movies.length} judul • scroll untuk memuat lagi`} />
+      <SectionTitle title={cfg.title} />
 
       <motion.div
         initial={{ opacity: 0 }}
@@ -60,7 +60,7 @@ export default function AllList() {
         ))}
       </motion.div>
 
-      {/* Infinite scroll sentinel */}
+      {}
       <div ref={sentinelRef} style={{ height: "80px", display: "flex", alignItems: "center", justifyContent: "center" }}>
         {loadingMore && (
           <motion.p animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} style={{ color: "#8f8b84", fontSize: "0.85rem" }}>

@@ -1,4 +1,4 @@
-// useVideoStream.js — Stream playback logic (multi-source + HLS + controls state)
+
 import { useEffect, useRef, useState, useCallback } from "react";
 import Hls from "hls.js";
 import { track } from "../../lib/track";
@@ -6,7 +6,7 @@ import { track } from "../../lib/track";
 const API = "/api/stream-source";
 const TIERS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
 
-/* ---------- vidsrcme decrypt (same as vsdec.js) ---------- */
+
 function b64uBytes(s) {
   const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
   const u8 = new Uint8Array(bin.length);
@@ -26,7 +26,7 @@ async function decryptStreams(enc, wasmUrl) {
     .split("\n").filter(Boolean);
 }
 
-// Detect source quality from filename
+
 function detectSource(fileName) {
   const f = (fileName || "").toLowerCase();
   if (/hdts|telesync/.test(f)) return { code: "HDTS", label: "HDTS", color: "#fb923c" };
@@ -37,7 +37,7 @@ function detectSource(fileName) {
   return { code: "UNKNOWN", label: "Unknown", color: "#6b7280" };
 }
 
-/* ---------- hls.js loader that routes CDN through the local proxy ---------- */
+
 function makeProxyLoader() {
   const Base = Hls.DefaultConfig.loader;
   return class extends Base {
@@ -56,17 +56,17 @@ function makeProxyLoader() {
   };
 }
 
-// Try to play a direct HLS URL or embed iframe URL
+
 async function tryPlaySource(video, hlsRef, source, makeProxyLoader) {
   const url = source.url;
   
-  // If it's an embed iframe URL, we need to load it in an iframe
-  // For now, we only support direct HLS/m3u8 URLs
+  
+  
   if (url.includes(".m3u8") || url.includes(".mpd") || url.includes("manifest")) {
     return await playHls(video, hlsRef, url, makeProxyLoader);
   }
   
-  // For embed URLs, we'd need to load in iframe - skip for now
+  
   throw new Error("Embed URLs not yet supported in player");
 }
 
@@ -156,7 +156,7 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
     return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
   }, []);
 
-  // ── main load effect: fetch all sources → try each in AI-selected order ──
+  
   useEffect(() => {
     let cancelled = false;
 
@@ -168,27 +168,27 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
         
         if (!j?.data?.stream_urls) throw new Error("Film ini belum tersedia di layanan streaming kami.");
         
-        // Parse AI metadata
+        
         if (j._ai) {
           setAiInfo(j._ai);
         }
 
-        // Build source list from all available providers
+        
         const sources = [];
         
-        // Primary source (vidsrcme decrypted URLs) — legacy response may already
-        // contain plaintext URLs when the best source isn't vidsrcme
+        
+        
         if (j.data.stream_urls) {
           const enc = String(j.data.stream_urls);
           const urls = /^https?:\/\//im.test(enc)
             ? enc.split("\n").filter(Boolean)
             : await decryptStreams(enc, j.vs?.wasm_url);
-          // Token dari server (cached 4 jam) — hindari 429 generate.php di browser
+          
           const tok = typeof j.cdn_token === "string" ? j.cdn_token : "";
           for (const raw of urls) {
             try {
               const u = new URL(raw);
-              // Hanya URL HLS/DASH yang bisa diputar hls.js — skip embed page
+              
               if (!/\.(m3u8|mpd)(\?|$)/i.test(u.pathname)) continue;
               sources.push({
                 url: `${u.origin}${u.pathname}${tok ? `?token=${encodeURIComponent(tok)}` : ""}`,
@@ -196,16 +196,16 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
                 quality: detectSource(j.data.file_name),
                 fileName: j.data.file_name,
               });
-            } catch { /* skip invalid */ }
+            } catch {  }
           }
         }
 
-        // If we have _meta with allSources, add those too
+        
         if (j._meta?.allSources) {
           for (const src of j._meta.allSources) {
             if (src.provider !== "vidsrcme" && src.urls) {
               for (const u of src.urls) {
-                // Skip embed pages — hls.js tak bisa mainkan HTML
+                
                 try {
                   if (!/\.(m3u8|mpd)(\?|$)/i.test(new URL(u).pathname)) continue;
                 } catch { continue; }
@@ -226,7 +226,7 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
 
         if (!sources.length) throw new Error("Tidak ada sumber stream yang valid.");
 
-        // Try each source in order
+        
         await trySources(sources, j);
         
       } catch (e) {
@@ -252,12 +252,12 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
           
           await startHls(source.url);
           
-          // Success!
+          
           setStatus("ready");
           setTag(source.quality);
           track("stream_start", { id: mImdb || mTmdb, type, host: new URL(source.url).host, provider: source.provider });
           
-          // Resume logic
+          
           try {
             const saved = +(localStorage.getItem(`upel:resume:${mImdb || mTmdb || ""}`) || 0);
             const v = videoRef.current;
@@ -265,7 +265,7 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
               v.currentTime = saved;
               subsRef.current?.flashSubNote?.(`Melanjutkan dari ${fmt(saved)}`);
             }
-          } catch { /* ignore */ }
+          } catch {  }
           
           const realImdb = (responseData?.data?.imdb_id) || mImdb;
           if (realImdb) subsRef.current?.loadSubsWithRetry?.(realImdb);
@@ -285,7 +285,7 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
         const video = videoRef.current;
         if (!video) return reject(new Error("no video"));
 
-        // ── custom controls: ikat event video ──
+        
         const onTime = () => {
           const ct = video.currentTime;
           setCur(ct);
@@ -310,7 +310,7 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
                   ts: Date.now(),
                 };
                 localStorage.setItem("upel:history", JSON.stringify([item, ...hist.filter((h) => h.id !== mTmdb)].slice(0, 12)));
-              } catch { /* ignore */ }
+              } catch {  }
             }
           }
         };
@@ -394,7 +394,7 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
       });
     }
 
-    // Source recheck: film CAM kini, nanti kalo sudah ada rip HD — update badge
+    
     let srcTries = 0;
     function recheckSource() {
       if (cancelled || srcTries >= 4) return;
@@ -411,7 +411,7 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
             setTag(tag);
             if (tag.code === "HD") subsRef.current?.flashSubNote?.("Sumber HD tersedia — tutup & buka lagi untuk menonton HD.");
           }
-        } catch { /* ignore */ }
+        } catch {  }
       }, 120_000);
     }
 
@@ -422,7 +422,7 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
     };
   }, [mImdb, mTmdb, type, season, episode, onError, setTag, fmt, subsRef, showCtl, title, posterPath]);
 
-  // ── custom controls ──
+  
   const togglePlay = useCallback(() => {
     const v = videoRef.current; if (!v) return;
     if (v.paused) v.play().catch(() => {}); else v.pause();
@@ -448,17 +448,17 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
     try {
       if (document.fullscreenElement) document.exitFullscreen();
       else fsRef.current?.requestFullscreen?.();
-    } catch { /* ignore */ }
+    } catch {  }
   }, []);
   const togglePip = useCallback(async () => {
     const v = videoRef.current;
     try {
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else await v?.requestPictureInPicture?.();
-    } catch { /* ignore */ }
+    } catch {  }
   }, []);
 
-  // ── quality selector ──
+  
   const levelFor = useCallback((h) => levels.find((l) => l.h >= h), [levels]);
   const selectAuto = useCallback(() => {
     if (hlsRef.current) hlsRef.current.currentLevel = -1;
@@ -473,7 +473,7 @@ export default function useVideoStream({ movieId, imdbId, title, year, type = "m
     ? "Auto"
     : (levelFor(+quality.replace("p", "")) ? quality : quality + "*");
 
-  // ── keyboard shortcuts ──
+  
   useEffect(() => {
     const onKey = (e) => {
       const tag = e.target?.tagName;

@@ -1,13 +1,13 @@
-// src/pages/Home.jsx — Home: HeroBanner + Lanjut Tonton + Rekomendasi + Populer ID
 import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
 import { Link } from "react-router-dom";
 import { fetchMovies, fetchTvDetail, fetchMovieDetail, imgUrl, fallbackImg } from "../api/tmdb";
 import HeroBanner from "../components/HeroBanner";
 import MovieRow from "../components/MovieRow";
+import RowSkeleton from "../components/RowSkeleton";
+import HeroSkeleton from "../components/HeroSkeleton";
+import { ErrorBoundarySection } from "../components/ErrorBoundarySection";
 
-// Tilt untuk card yang render async (ContinueCard) — VanillaTilt CDN sudah di index.html.
-// Hanya aktif saat visible di viewport + tab aktif (IntersectionObserver).
 const tiltIO = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(
   (entries) => {
     for (const e of entries) {
@@ -36,7 +36,6 @@ function useTiltInit() {
   }, []);
 }
 
-// Lanjut Tonton: row poster dari riwayat tontonan (localStorage upel:history)
 function ContinueRow() {
   const [items, setItems] = useState([]);
   useTiltInit();
@@ -45,7 +44,7 @@ function ContinueRow() {
     const load = () => {
       try {
         setItems(JSON.parse(localStorage.getItem("upel:history") || "[]"));
-      } catch { /* ignore */ }
+      } catch { }
     };
     load();
     window.addEventListener("storage", load);
@@ -83,14 +82,12 @@ function ContinueRow() {
   );
 }
 
-// Card Lanjut Tonton — sama layout & style dengan MovieCard (tilt + overlay)
 function ContinueCard({ m }) {
   const cardRef = useRef(null);
   const image = imgUrl(m.poster_path, "w342") || fallbackImg();
   const pct = m.dur ? Math.min(100, Math.round((m.pos / m.dur) * 100)) : 0;
   const to = m.type === "tv" ? `/tv/${m.id}` : `/movie/${m.id}`;
 
-  // Card render async → observe langsung per-instance
   useEffect(() => {
     const el = cardRef.current;
     if (!el || !tiltIO) return;
@@ -126,7 +123,6 @@ function ContinueCard({ m }) {
   );
 }
 
-// Rekomendasi untuk Kamu: genre dari judul terakhir di history → discover by genre
 function RecommendRow() {
   const [movies, setMovies] = useState(null);
 
@@ -141,7 +137,7 @@ function RecommendRow() {
         if (!gid) return;
         const list = await fetchMovies({ genreId: gid, maxPages: 1 });
         setMovies(list.filter((m) => m.id !== last.id).slice(0, 12));
-      } catch { /* history kosong / gagal → skip */ }
+      } catch { }
     })();
   }, []);
 
@@ -149,7 +145,6 @@ function RecommendRow() {
   return <MovieRow title="Rekomendasi untuk Kamu" movies={movies} kind="movie" />;
 }
 
-// Populer di Indonesia: film lokal (with_original_language=id)
 function IndonesianRow() {
   const [movies, setMovies] = useState([]);
 
@@ -183,35 +178,49 @@ export default function Home() {
   return (
     <div style={{ minHeight: "100dvh", background: "#0a0a0f" }}>
       {loading ? (
-        <div
-          style={{
-            minHeight: "100dvh",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "1.5rem",
-          }}
-        >
-          <div className="loader-3d">
-            <div className="ring ring-1" />
-            <div className="ring ring-2" />
-            <div className="ring ring-3" />
-          </div>
-          <motion.p
-            animate={{ opacity: [0.4, 1, 0.4] }}
-            transition={{ duration: 1.8, repeat: Infinity }}
-            style={{ color: "#c9a96a", fontSize: "0.85rem", letterSpacing: "0.08em", textTransform: "uppercase" }}
-          >
-            {"Memuat film..."}
-          </motion.p>
-        </div>
+        <>
+          <HeroSkeleton />
+          <RowSkeleton count={6} title="Lanjut Tonton" />
+          <RowSkeleton count={6} title="Rekomendasi untuk Kamu" />
+          <RowSkeleton count={6} title="Populer di Indonesia" />
+        </>
       ) : (
         <>
-          <HeroBanner movies={banner} />
-          <ContinueRow />
-          <RecommendRow />
-          <IndonesianRow />
+          <ErrorBoundarySection
+            sectionName="hero-banner"
+            errorTitle="Hero Banner Error"
+            errorMessage="Gagal memuat banner utama."
+            minHeight="500px"
+          >
+            <HeroBanner movies={banner} />
+          </ErrorBoundarySection>
+          
+          <ErrorBoundarySection
+            sectionName="continue-watching"
+            errorTitle="Lanjut Tonton Error"
+            errorMessage="Gagal memuat riwayat tontonan."
+            minHeight="250px"
+          >
+            <ContinueRow />
+          </ErrorBoundarySection>
+          
+          <ErrorBoundarySection
+            sectionName="recommendations"
+            errorTitle="Rekomendasi Error"
+            errorMessage="Gagal memuat rekomendasi untuk Anda."
+            minHeight="250px"
+          >
+            <RecommendRow />
+          </ErrorBoundarySection>
+          
+          <ErrorBoundarySection
+            sectionName="indonesian-popular"
+            errorTitle="Populer Indonesia Error"
+            errorMessage="Gagal memuat film populer Indonesia."
+            minHeight="250px"
+          >
+            <IndonesianRow />
+          </ErrorBoundarySection>
         </>
       )}
     </div>

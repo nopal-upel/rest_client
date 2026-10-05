@@ -1,7 +1,7 @@
-// src/pages/MyList.jsx
+
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "motion/react";
 import MovieCard from "../components/MovieCard";
 import ScrollReveal from "../components/ScrollReveal";
 import SectionTitle from "../components/SectionTitle";
@@ -55,7 +55,7 @@ export default function MyList() {
         </div>
       </ScrollReveal>
 
-      <SectionTitle title="Judul Tersimpan" subtitle="Film yang kamu tandai" />
+      <SectionTitle title="Judul Tersimpan" />
 
       {list.length === 0 ? (
         <ScrollReveal variant="fade">

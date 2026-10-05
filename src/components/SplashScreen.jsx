@@ -1,14 +1,10 @@
-// src/components/SplashScreen.jsx — Splash screen Plix (AnimatedMarqueeHero adaptasi)
-// Muncul sekali per session (sessionStorage), fade out cinematic → masuk homepage.
-// Poster diambil dari API TMDB trending (fetch sekali, cache di sessionStorage).
+
 import { useEffect, useRef, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "motion/react";
 import { fetchMovies } from "../api/tmdb";
 
 const SESSION_KEY = "plix:splash:seen";
 const POSTER_KEY = "plix:splash:posters";
-
-// Variants fade-in spring (dari AnimatedMarqueeHero asli)
 const FADE_IN = {
   hidden: { opacity: 0, y: 10 },
   show: {
@@ -23,8 +19,6 @@ export default function SplashScreen({ onDone }) {
   const [posters, setPosters] = useState([]);
   const [leaving, setLeaving] = useState(false);
   const startedRef = useRef(false);
-
-  // Ambil poster trending — cache sessionStorage supaya tidak fetch ulang
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -42,14 +36,13 @@ export default function SplashScreen({ onDone }) {
           if (imgs.length) sessionStorage.setItem(POSTER_KEY, JSON.stringify(imgs));
         }
       } catch {
-        /* tanpa poster, splash tetap tampil dengan gradient saja */
+        
       }
       if (alive) setPosters(imgs);
     })();
     return () => { alive = false; };
   }, []);
 
-  // CTA → fade out cinematic → onDone
   const enter = () => {
     if (startedRef.current) return;
     startedRef.current = true;
@@ -70,7 +63,7 @@ export default function SplashScreen({ onDone }) {
       role="dialog"
       aria-modal="true"
     >
-      {/* Ambient background dari poster (blur) */}
+      {}
       {posters.length > 0 && (
         <div className="splash-ambient" aria-hidden="true">
           {posters.slice(0, 6).map((src, i) => (
@@ -80,7 +73,7 @@ export default function SplashScreen({ onDone }) {
       )}
       <div className="splash-veil" aria-hidden="true" />
 
-      {/* Konten utama */}
+      {}
       <div className="splash-content">
         <motion.div
           initial="hidden"
@@ -135,7 +128,7 @@ export default function SplashScreen({ onDone }) {
         </motion.div>
       </div>
 
-      {/* Marquee poster film — CSS animation (GPU-accelerated, lebih ringan dari framer-motion) */}
+      {}
       {posters.length > 0 && (
         <div className="splash-marquee" aria-hidden="true">
           <div className="splash-marquee-track">

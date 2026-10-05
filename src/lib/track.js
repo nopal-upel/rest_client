@@ -1,4 +1,4 @@
-// src/lib/track.js — Analytics ringan: kirim event ke /api/events (fire-and-forget).
+
 let queue = [];
 let flushing = false;
 
@@ -12,7 +12,7 @@ function flush() {
     body: JSON.stringify({ type: "batch", meta: { events: batch } }),
     keepalive: true,
   })
-    .catch(() => { /* offline → buang, jangan retry spam */ })
+    .catch(() => { })
     .finally(() => {
       flushing = false;
       if (queue.length) flush();
@@ -23,10 +23,8 @@ export function track(type, meta = {}) {
   try {
     queue.push({ type, meta, t: Date.now() });
     if (queue.length >= 5) flush();
-  } catch { /* ignore */ }
+  } catch { }
 }
-
-// Flush sisa event saat tab ditutup
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", () => {
     if (queue.length) {

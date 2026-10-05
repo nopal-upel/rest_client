@@ -1,5 +1,5 @@
-// src/components/SectionTitle.jsx
-import { motion, useInView } from "framer-motion";
+
+import { motion, useInView } from "motion/react";
 import { useRef } from "react";
 
 export default function SectionTitle({ title, subtitle, align = "left" }) {
@@ -40,7 +40,7 @@ export default function SectionTitle({ title, subtitle, align = "left" }) {
         )}
       </motion.div>
 
-      {/* Subtle underline */}
+      {}
       <motion.div
         initial={{ scaleX: 0, opacity: 0 }}
         animate={inView ? { scaleX: 1, opacity: 1 } : {}}

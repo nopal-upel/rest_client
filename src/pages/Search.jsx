@@ -1,9 +1,10 @@
-// src/pages/Search.jsx — Global search dengan infinite scroll (IntersectionObserver)
+
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { fetchMultiSearch, imgUrl, fallbackImg } from "../api/tmdb";
 import MovieCard from "../components/MovieCard";
-import { motion } from "framer-motion";
+import { motion } from "motion/react";
+import { ErrorBoundarySection } from "../components/ErrorBoundarySection";
 
 const FALLBACK_IMG = fallbackImg();
 
@@ -19,8 +20,6 @@ export default function Search() {
   const [loadingMore, setLoadingMore] = useState(false);
   const sentinelRef = useRef(null);
   const seenRef = useRef({ movie: new Set(), tv: new Set(), person: new Set() });
-
-  // Reset state saat query berubah
   useEffect(() => {
     setData({ movie: [], tv: [], person: [] });
     setPage(1);
@@ -50,8 +49,6 @@ export default function Search() {
     })();
     return () => { alive = false; };
   }, [query]);
-
-  // Infinite scroll: fetch page berikutnya saat sentinel terlihat
   const loadMore = useCallback(async () => {
     if (loadingMore || !hasMore) return;
     setLoadingMore(true);
@@ -112,7 +109,7 @@ export default function Search() {
             </p>
           )}
 
-          {/* Tabs */}
+          {}
           {total > 0 && (
             <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.5rem", flexWrap: "wrap" }}>
               {tabsList.map((t) => (
@@ -137,69 +134,83 @@ export default function Search() {
             </div>
           )}
 
-          {/* Films / TV Shows grid */}
+          {}
           {tab !== "person" && data[tab].length > 0 && (
-            <motion.div
-              key={tab}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="grid-poster"
-              data-cinema-stagger
+            <ErrorBoundarySection
+              sectionName={`search-${tab}`}
+              errorTitle="Gagal Memuat Hasil"
+              errorMessage="Tidak dapat memuat hasil pencarian. Silakan coba lagi."
+              minHeight="300px"
             >
-              {data[tab].map((movie) => (
-                <MovieCard key={movie.id} movie={movie} kind={tab === "tv" ? "tv" : "movie"} />
-              ))}
-            </motion.div>
+              <motion.div
+                key={tab}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="grid-poster"
+                data-cinema-stagger
+              >
+                {data[tab].map((movie) => (
+                  <MovieCard key={movie.id} movie={movie} kind={tab === "tv" ? "tv" : "movie"} />
+                ))}
+              </motion.div>
+            </ErrorBoundarySection>
           )}
 
-          {/* Cast & Crew */}
+          {}
           {tab === "person" && data.person.length > 0 && (
-            <motion.div
-              key="person"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))",
-                gap: "1.2rem",
-              }}
+            <ErrorBoundarySection
+              sectionName="search-person"
+              errorTitle="Gagal Memuat Pemeran"
+              errorMessage="Tidak dapat memuat daftar pemeran. Silakan coba lagi."
+              minHeight="300px"
             >
-              {data.person.map((person) => (
-                <Link
-                  key={person.id}
-                  to={`/person/${person.id}`}
-                  style={{ textDecoration: "none", color: "inherit" }}
-                >
-                  <div style={{ textAlign: "center" }}>
-                    <img
-                      src={imgUrl(person.profile_path, "w342") || FALLBACK_IMG}
-                      alt={person.name}
-                      loading="lazy"
-                      style={{
-                        width: "100%",
-                        aspectRatio: "2/3",
-                        objectFit: "cover",
-                        borderRadius: "10px",
-                        background: "rgba(232,184,75,0.15)",
-                      }}
-                      onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }}
-                    />
-                    <div style={{ marginTop: "0.5rem", fontSize: "0.85rem", fontWeight: 600, color: "#FAF7F0" }}>
-                      {person.name}
+              <motion.div
+                key="person"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))",
+                  gap: "1.2rem",
+                }}
+              >
+                {data.person.map((person) => (
+                  <Link
+                    key={person.id}
+                    to={`/person/${person.id}`}
+                    style={{ textDecoration: "none", color: "inherit" }}
+                  >
+                    <div style={{ textAlign: "center" }}>
+                      <img
+                        src={imgUrl(person.profile_path, "w342") || FALLBACK_IMG}
+                        alt={person.name}
+                        loading="lazy"
+                        style={{
+                          width: "100%",
+                          aspectRatio: "2/3",
+                          objectFit: "cover",
+                          borderRadius: "10px",
+                          background: "rgba(232,184,75,0.15)",
+                        }}
+                        onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }}
+                      />
+                      <div style={{ marginTop: "0.5rem", fontSize: "0.85rem", fontWeight: 600, color: "#FAF7F0" }}>
+                        {person.name}
+                      </div>
+                      <div style={{ fontSize: "0.72rem", color: "#8f8b84", marginTop: "0.2rem" }}>
+                        {person.known_for.filter(Boolean).join(" • ")}
+                      </div>
                     </div>
-                    <div style={{ fontSize: "0.72rem", color: "#8f8b84", marginTop: "0.2rem" }}>
-                      {person.known_for.filter(Boolean).join(" • ")}
-                    </div>
-                  </div>
-                </Link>
-              ))}
-            </motion.div>
+                  </Link>
+                ))}
+              </motion.div>
+            </ErrorBoundarySection>
           )}
 
-          {/* Sentinel untuk infinite scroll */}
+          {}
           {hasMore && <div ref={sentinelRef} style={{ height: "1px" }} />}
 
-          {/* Loading indicator */}
+          {}
           {(loading || loadingMore) && (
             <div style={{ display: "flex", justifyContent: "center", padding: "2rem 0" }}>
               <div className="loader-3d" style={{ transform: "scale(0.6)" }}>

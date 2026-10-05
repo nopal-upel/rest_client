@@ -1,11 +1,4 @@
-// src/components/TrailerCover.jsx
-// Video trailer YT sebagai "background cover" full-bleed:
-// - iframe di-scale LEBIH BESAR dari container di KEDUA arah (cover × 1.35)
-//   → kontrol YT (bar bawah, judul atas) yang duduk di tepi iframe terpotong
-//   KELUAR area terlihat. `controls=0` embed deprecated — YT tampilkan kontrol
-//   saat video diputar, jadi cropping tepi adalah satu-satunya cara andal.
-// - Overscan juga menelan bar hitam baked-in trailer (2.39:1 dll)
-// - Overlay transparan + pointerEvents none → klik/hover tak pernah masuk
+
 export default function TrailerCover({ src, title, opacity = 1 }) {
   return (
     <div
@@ -34,7 +27,7 @@ export default function TrailerCover({ src, title, opacity = 1 }) {
           opacity,
         }}
       />
-      {/* Penghalang interaksi: blokir hover/klik masuk ke iframe YouTube */}
+      {}
       <div
         style={{
           position: "absolute",

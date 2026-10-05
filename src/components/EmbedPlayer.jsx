@@ -1,9 +1,12 @@
-// EmbedPlayer.jsx — AI auto-selects best stream, no source selector UI.
-// Subtitle overlay remains functional.
+
 import { useEffect, useRef, useState, useCallback } from "react";
 import { getSourcesForMedia } from "../utils/streamSources";
 import AIStreamPicker from "../services/aiStreamPicker";
 import AISubtitleService, { LANGS } from "../services/aiSubtitleService";
+import { 
+  Robot, Gear, ArrowsOutSimple, ArrowsInSimple, 
+  ClosedCaptioning, LinkSimple, FileArrowUp, X, Check 
+} from "@phosphor-icons/react";
 
 const picker = new AIStreamPicker();
 const subService = new AISubtitleService();
@@ -11,6 +14,22 @@ const subService = new AISubtitleService();
 function qualityColor(q) {
   return q === "Tinggi" ? "#3fb26f" : q === "Sedang" ? "#d4a843" : "#c0564f";
 }
+
+const srcBtnBase = {
+  display: "flex",
+  alignItems: "center",
+  gap: "6px",
+  padding: "7px 12px",
+  borderRadius: "999px",
+  background: "rgba(10,10,15,0.82)",
+  border: "1px solid rgba(255,255,255,0.16)",
+  color: "#ece9e2",
+  fontSize: "0.74rem",
+  fontWeight: 600,
+  cursor: "pointer",
+  backdropFilter: "blur(6px)",
+  transition: "all 0.2s ease",
+};
 
 export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", season = 1, episode = 1, title }) {
   const [active, setActive] = useState(null);
@@ -23,20 +42,83 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
   const [lang, setLang] = useState("id");
   const [subUrl, setSubUrl] = useState("");
   const [urlInput, setUrlInput] = useState(false);
-  const [panel, setPanel] = useState(null); // null | "subtitle"
+  const [panel, setPanel] = useState(null);
+  const videoReadyRef = useRef(false);
+  const [videoReady, setVideoReady] = useState(false);
   const fileRef = useRef(null);
   const estSec = useRef(0);
   const pickerDone = useRef(false);
-  const validSources = useRef([]); // all valid sources sorted by score
-  const sourceIdx = useRef(0); // current index in validSources
+  const validSources = useRef([]);
+  const sourceIdx = useRef(0);
   const retryTimer = useRef(null);
+  const videoContainerRef = useRef(null);
+  const videoReadyTimer = useRef(null);
+  const iframeLoadTimer = useRef(null);
+  const loadSubs = useCallback(async (code) => {
+    setSubStatus({ state: "loading", message: `Memuat subtitle ${code}…` });
+    const r = await subService.loadSubtitles(tmdbId, code, mediaType, { season, episode });
+    if (r) {
+      setSubStatus({ state: "ok", message: `${r.cues} cue dimuat (${r.lang}).` });
+      setLang(code);
+    } else {
+      setSubStatus((s) => ({ state: "error", message: s.message || "Subtitle tidak tersedia." }));
+    }
+  }, [tmdbId, mediaType, season, episode]);
 
-  // ── Fallback: try next source if current fails ──
+  const tryServerAggregator = useCallback(async () => {
+    setAiState({ state: "loading", message: "Mencari stream terbaik (server)…" });
+    try {
+      const params = new URLSearchParams({ type: mediaType });
+      if (imdbId) params.set("imdb", imdbId);
+      if (tmdbId) params.set("tmdb", tmdbId);
+      if (season) params.set("s", season);
+      if (episode) params.set("e", episode);
+      const res = await fetch(`/api/stream-source?${params}`, { credentials: "include" });
+      const data = await res.json();
+      
+      const sources = data?._meta?.allSources || [];
+      const withEmbed = sources.find(s => s.embedUrl && s.embedUrl.startsWith("http"));
+      if (withEmbed) {
+        setActive({ 
+          url: withEmbed.embedUrl, 
+          name: `Server (${withEmbed.provider})`, 
+          quality: data._ai?.quality?.label || "HD" 
+        });
+        loadSubs(lang);
+        return true;
+      }
+      
+      console.warn("No embedUrl in server response, falling back to iframe sources");
+    } catch (e) {
+      console.warn("Server aggregator failed:", e);
+    }
+    return false;
+  }, [mediaType, tmdbId, imdbId, season, episode, lang, loadSubs]);
+
+  const tryIframeSources = useCallback(async () => {
+    setAiState({ state: "loading", message: "Mencoba sumber embed…" });
+    const list = getSourcesForMedia(mediaType, tmdbId, { season, episode });
+    picker.setStatusCallback(setAiState);
+    const result = await picker.pickBestSource(list, setProgress);
+    if (result) {
+      validSources.current = result.all;
+      sourceIdx.current = 0;
+      setActive(result.best);
+      loadSubs(lang);
+      return true;
+    }
+    return false;
+  }, [mediaType, tmdbId, season, episode, loadSubs, lang]);
+
   const tryNextSource = useCallback(() => {
-    if (retryTimer.current) return; // already retrying
+    if (retryTimer.current) return;
     retryTimer.current = setTimeout(() => {
       retryTimer.current = null;
-    }, 3000); // debounce 3s
+    }, 3000);
+
+    if (videoReadyTimer.current) clearTimeout(videoReadyTimer.current);
+    if (iframeLoadTimer.current) clearTimeout(iframeLoadTimer.current);
+    videoReadyRef.current = false;
 
     const sources = validSources.current;
     const nextIdx = sourceIdx.current + 1;
@@ -46,57 +128,72 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
       setAiState({ state: "loading", message: `Mencoba sumber berikutnya: ${next.name}…` });
       setActive(next);
       loadSubs(lang);
+    } else {
+      setAiState({ 
+        state: "error", 
+        message: "Semua sumber streaming gagal. Film ini mungkin belum tersedia. Coba cari judul lain atau laporkan ke kami." 
+      });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lang]);
+  }, [lang, loadSubs]);
 
-  // ── AI picker: auto-select best source on mount ──
   const runPicker = useCallback(async () => {
     if (pickerDone.current) return;
     pickerDone.current = true;
-    const list = getSourcesForMedia(mediaType, tmdbId, { season, episode });
-    setAiState({ state: "loading", message: "AI sedang menguji semua sumber…" });
-    picker.setStatusCallback(setAiState);
-    const result = await picker.pickBestSource(list, setProgress);
-    if (result) {
-      validSources.current = result.all;
-      sourceIdx.current = 0;
-      setActive(result.best);
-      loadSubs(lang);
-    } else {
-      setAiState({ state: "error", message: "Tidak ada sumber yang bisa dipakai." });
+
+    const serverOk = await tryServerAggregator();
+    if (serverOk) return;
+
+    const iframeOk = await tryIframeSources();
+    if (!iframeOk) {
+      setAiState({ 
+        state: "error", 
+        message: "Film ini belum tersedia di sumber streaming kami. Coba cari judul lain atau laporkan ke kami." 
+      });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mediaType, tmdbId, season, episode]);
+  }, [tryServerAggregator, tryIframeSources]);
 
   useEffect(() => {
     if (tmdbId) runPicker();
     return () => {
       clearInterval(tickRef.current);
       clearTimeout(retryTimer.current);
+      clearTimeout(videoReadyTimer.current);
+      clearTimeout(iframeLoadTimer.current);
       subService.reset();
-      pickerDone.current = false; // allow re-pick when remounted
+      pickerDone.current = false;
     };
   }, [runPicker, tmdbId]);
-
-  // ── Subtitle ──
-  const loadSubs = async (code) => {
-    setSubStatus({ state: "loading", message: `Memuat subtitle ${code}…` });
-    const r = await subService.loadSubtitles(tmdbId, code, mediaType, { season, episode });
-    if (r) {
-      setSubStatus({ state: "ok", message: `${r.cues} cue dimuat (${r.lang}).` });
-      setLang(code);
-    } else {
-      setSubStatus((s) => ({ state: "error", message: s.message || "Subtitle tidak tersedia." }));
-    }
-  };
 
   useEffect(() => {
     subService.onCueChange = (cue) => setCueText(cue?.text ?? "");
     subService.setStatusCallback(setSubStatus);
   }, []);
 
-  // ── Estimasi waktu video (iframe cross-origin tak bisa dibaca) ──
+  useEffect(() => {
+    const handleMessage = (event) => {
+      
+      if (!active || event.source !== document.querySelector('iframe')?.contentWindow) return;
+      
+      const data = event.data;
+      
+      if (data?.type === 'play' || data?.event === 'play' || data?.action === 'play') {
+        videoReadyRef.current = true;
+        setVideoReady(true);
+        if (videoReadyTimer.current) clearTimeout(videoReadyTimer.current);
+        setAiState({ state: "ok", message: "Sedang diputar" });
+      }
+      
+      if (data?.type === 'ready' || data?.event === 'ready' || data?.action === 'ready') {
+        videoReadyRef.current = true;
+        setVideoReady(true);
+        if (videoReadyTimer.current) clearTimeout(videoReadyTimer.current);
+      }
+    };
+    
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [active]);
+
   const tickRef = useRef(null);
   useEffect(() => {
     tickRef.current = setInterval(() => {
@@ -110,6 +207,16 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
   const applyOffset = (v) => {
     subService.setSyncOffset(v);
     setOffset(v);
+  };
+
+  const toggleFullscreen = () => {
+    const el = videoContainerRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      el.requestFullscreen().catch(() => {});
+    } else {
+      document.exitFullscreen();
+    }
   };
 
   const srcBtn = {
@@ -134,19 +241,219 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
         ? { bg: "rgba(63,178,111,0.12)", border: "rgba(63,178,111,0.4)", color: "#7fd6a4" }
         : { bg: "rgba(192,86,79,0.14)", border: "rgba(192,86,79,0.45)", color: "#e89a94" };
 
+  const renderControlsBar = () => (
+    <div style={{ 
+      display: "flex", 
+      alignItems: "center", 
+      gap: 12, 
+      flexWrap: "wrap",
+      padding: "10px 12px",
+      background: "var(--bg-deep-2, #0e0e15)",
+      borderTop: "1px solid rgba(255,255,255,0.06)",
+    }}>
+      {}
+      {(aiState.state === "loading" || progress.tested > 0) && (
+        <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: banner.bg, border: `1px solid ${banner.border}`, color: banner.color, borderRadius: 999, padding: "5px 12px", fontSize: "0.72rem", fontWeight: 600 }}>
+          <Robot weight="bold" size={14} /> {aiState.message}
+          {progress.total > 0 && <span style={{ opacity: 0.75 }}>{progress.tested}/{progress.total}</span>}
+        </div>
+      )}
+
+      {}
+      <div style={{ flex: 1 }} />
+
+      {}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button 
+          type="button" 
+          onClick={() => setSubsOn((v) => !v)} 
+          aria-pressed={subsOn} 
+          title="Toggle subtitle" 
+          style={{ ...srcBtnBase, opacity: subsOn ? 1 : 0.55 }}
+        >
+          <ClosedCaptioning weight="bold" size={14} />
+        </button>
+        <button 
+          type="button" 
+          onClick={() => setPanel(panel === "subtitle" ? null : "subtitle")} 
+          title="Pengaturan subtitle" 
+          style={srcBtnBase}
+        >
+          <Gear weight="bold" size={14} />
+        </button>
+        <button 
+          type="button" 
+          onClick={toggleFullscreen} 
+          title={document.fullscreenElement ? "Keluar fullscreen" : "Fullscreen"} 
+          style={srcBtnBase}
+        >
+          {document.fullscreenElement ? <ArrowsInSimple weight="bold" size={14} /> : <ArrowsOutSimple weight="bold" size={14} />}
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderSubtitlePanel = () => (
+    panel === "subtitle" && (
+      <div style={{ 
+        background: "var(--bg-deep-2, #0e0e15)", 
+        border: "1px solid rgba(255,255,255,0.08)", 
+        borderTop: "none",
+        borderRadius: "0 0 14px 14px", 
+        padding: "16px 18px" 
+      }}>
+        <strong style={{ color: "#faf7f0", fontSize: "0.92rem", display: "block", marginBottom: 10 }}>Bahasa Subtitle</strong>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(120px,1fr))", gap: 6, marginBottom: 16 }}>
+          {LANGS.map((l) => (
+            <button
+              key={l.code}
+              type="button"
+              onClick={() => loadSubs(l.code)}
+              disabled={subStatus.state === "loading"}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 7,
+                justifyContent: "center",
+                background: lang === l.code ? "rgba(212,168,67,0.14)" : "rgba(255,255,255,0.04)",
+                border: lang === l.code ? "1px solid rgba(212,168,67,0.5)" : "1px solid rgba(255,255,255,0.09)",
+                color: lang === l.code ? "#f2d38a" : "#ece9e2",
+                borderRadius: 9,
+                padding: "7px 8px",
+                fontSize: "0.76rem",
+                cursor: subStatus.state === "loading" ? "wait" : "pointer",
+              }}
+            >
+              <span>{l.flag}</span> {l.name}
+            </button>
+          ))}
+        </div>
+
+        <strong style={{ color: "#faf7f0", fontSize: "0.92rem", display: "block", marginBottom: 6 }}>
+          AI Sync Offset <span style={{ color: "#e8b84b" }}>{offset > 0 ? `+${offset}` : offset}s</span>
+        </strong>
+        <p style={{ margin: "0 0 8px", color: "#8f8b84", fontSize: "0.72rem" }}>Positif = subtitle lebih lambat · negatif = lebih cepat.</p>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>
+          {[-5, -1, -0.5, 0, 0.5, 1, 5].map((v) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => applyOffset(v)}
+              style={{
+                background: offset === v ? "rgba(212,168,67,0.16)" : "rgba(255,255,255,0.05)",
+                border: offset === v ? "1px solid rgba(212,168,67,0.5)" : "1px solid rgba(255,255,255,0.1)",
+                color: offset === v ? "#f2d38a" : "#ece9e2",
+                borderRadius: 8,
+                padding: "5px 11px",
+                fontSize: "0.74rem",
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              {v === 0 ? "Reset" : v > 0 ? `+${v}s` : `${v}s`}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+          <button type="button" onClick={() => setUrlInput((v) => !v)} style={{ ...srcBtnBase, background: "rgba(255,255,255,0.06)" }}>
+            <LinkSimple weight="bold" size={14} /> Dari URL
+          </button>
+          <button type="button" onClick={() => fileRef.current?.click()} style={{ ...srcBtnBase, background: "rgba(255,255,255,0.06)" }}>
+            <FileArrowUp weight="bold" size={14} /> Upload File
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".srt,.vtt,text/vtt,application/x-subrip"
+            hidden
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              const r = await subService.loadSubtitleFromFile(f);
+              if (r) setSubStatus({ state: "ok", message: `${r.cues} cue dimuat dari file.` });
+              e.target.value = "";
+            }}
+          />
+        </div>
+        {urlInput && (
+          <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+            <input
+              value={subUrl}
+              onChange={(e) => setSubUrl(e.target.value)}
+              placeholder="https://…/subtitle.srt"
+              style={{ flex: 1, background: "rgba(0,0,0,0.35)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 8, color: "#ece9e2", padding: "7px 10px", fontSize: "0.78rem" }}
+            />
+            <button
+              type="button"
+              onClick={async () => {
+                if (!subUrl.trim()) return;
+                const r = await subService.loadSubtitleFromUrl(subUrl.trim());
+                if (r) setSubStatus({ state: "ok", message: `${r.cues} cue dimuat dari URL.` });
+              }}
+              style={{ background: "rgba(212,168,67,0.14)", border: "1px solid rgba(212,168,67,0.45)", color: "#f2d38a", borderRadius: 8, padding: "6px 13px", fontSize: "0.76rem", fontWeight: 700, cursor: "pointer" }}
+            >
+              Muat
+            </button>
+          </div>
+        )}
+        <p style={{ margin: 0, fontSize: "0.74rem", color: subStatus.state === "error" ? "#e89a94" : subStatus.state === "ok" ? "#7fd6a4" : "#8f8b84" }}>
+          {subStatus.state === "loading" && <span style={{display:"inline-flex",alignItems:"center",gap:4}}><span style={{width:12,height:12,border:"2px solid currentColor",borderTopColor:"transparent",borderRadius:"50%",animation:"spin 0.8s linear infinite"}} /></span>}
+          {subStatus.state === "error" && <X weight="bold" size={12} style={{marginRight:4}} />}
+          {subStatus.state === "ok" && <span style={{marginRight:4}}><Check weight="bold" size={12} color="#7fd6a4" /></span>}
+          {subStatus.message}
+        </p>
+      </div>
+    )
+  );
+
   return (
-    <div>
-      {/* Player area */}
-      <div style={{ position: "relative", width: "100%", aspectRatio: "16/9", background: "#000", overflow: "hidden" }}>
+    <div style={{ display: "flex", flexDirection: "column", width: "100%", background: "#000", borderRadius: 14 }}>
+      {}
+      <div 
+        ref={videoContainerRef}
+        style={{ 
+          position: "relative", 
+          width: "100%", 
+          aspectRatio: "16/9", 
+          background: "#000", 
+          overflow: "hidden",
+          borderRadius: "14px 14px 0 0",
+        }}
+      >
         {active ? (
           <iframe
             key={active.url}
             src={active.url}
             title={title || "Plix player"}
-            allow="autoplay; encrypted-media; fullscreen; picture-in-picture; web-share"
+            allow="autoplay; encrypted-media; fullscreen; picture-in-picture; web-share; clipboard-write"
             referrerPolicy="no-referrer-when-downgrade"
             loading="eager"
-            onError={() => tryNextSource()}
+            onLoad={() => {
+              
+              if (iframeLoadTimer.current) clearTimeout(iframeLoadTimer.current);
+              if (videoReadyTimer.current) clearTimeout(videoReadyTimer.current);
+              
+              videoReadyRef.current = false;
+              setVideoReady(false);
+              setAiState({ state: "ok", message: "Memuat player…" });
+
+              videoReadyTimer.current = setTimeout(() => {
+                if (!videoReadyRef.current) {
+                  console.warn(`[EmbedPlayer] Video not playing after 5s, trying next source: ${active.url}`);
+                  tryNextSource();
+                }
+              }, 5000);
+
+              iframeLoadTimer.current = setTimeout(() => {
+                setAiState({ state: "ok", message: "Siap diputar" });
+              }, 1000);
+            }}
+            onError={() => {
+              if (iframeLoadTimer.current) clearTimeout(iframeLoadTimer.current);
+              if (videoReadyTimer.current) clearTimeout(videoReadyTimer.current);
+              tryNextSource();
+            }}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
           />
         ) : (
@@ -156,22 +463,12 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
           </div>
         )}
 
-        {/* Banner status AI */}
-        {(aiState.state === "loading" || progress.tested > 0) && (
-          <div style={{ position: "absolute", top: 10, left: 10, right: 10, zIndex: 5, pointerEvents: "none" }}>
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 8, background: banner.bg, border: `1px solid ${banner.border}`, color: banner.color, borderRadius: 999, padding: "5px 12px", fontSize: "0.72rem", fontWeight: 600 }}>
-              🤖 {aiState.message}
-              {progress.total > 0 && <span style={{ opacity: 0.75 }}>{progress.tested}/{progress.total}</span>}
-            </div>
-          </div>
-        )}
-
-        {/* Overlay subtitle */}
-        {subsOn && cueText && (
+        {}
+        {active && subsOn && cueText && (
           <div
             style={{
               position: "absolute",
-              bottom: 60,
+              bottom: 10,
               left: "50%",
               transform: "translateX(-50%)",
               zIndex: 4,
@@ -192,122 +489,13 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
             {cueText}
           </div>
         )}
-
-        {/* Kontrol hover pojok kanan bawah */}
-        <div className="ep-controls" style={{ position: "absolute", right: 12, bottom: 12, zIndex: 6, display: "flex", gap: 8 }}>
-          <button type="button" onClick={() => setSubsOn((v) => !v)} aria-pressed={subsOn} title="Toggle subtitle" style={{ ...srcBtn, opacity: subsOn ? 1 : 0.55 }}>
-            CC
-          </button>
-          <button type="button" onClick={() => setPanel(panel === "subtitle" ? null : "subtitle")} title="Pengaturan subtitle" style={srcBtn}>
-            ⚙️
-          </button>
-        </div>
       </div>
 
-      {/* Panel subtitle controls */}
-      {panel === "subtitle" && (
-        <div style={{ marginTop: 12, background: "var(--bg-deep-2,#0e0e15)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: "16px 18px" }}>
-          <strong style={{ color: "#faf7f0", fontSize: "0.92rem", display: "block", marginBottom: 10 }}>Bahasa Subtitle</strong>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(120px,1fr))", gap: 6, marginBottom: 16 }}>
-            {LANGS.map((l) => (
-              <button
-                key={l.code}
-                type="button"
-                onClick={() => loadSubs(l.code)}
-                disabled={subStatus.state === "loading"}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 7,
-                  justifyContent: "center",
-                  background: lang === l.code ? "rgba(212,168,67,0.14)" : "rgba(255,255,255,0.04)",
-                  border: lang === l.code ? "1px solid rgba(212,168,67,0.5)" : "1px solid rgba(255,255,255,0.09)",
-                  color: lang === l.code ? "#f2d38a" : "#ece9e2",
-                  borderRadius: 9,
-                  padding: "7px 8px",
-                  fontSize: "0.76rem",
-                  cursor: subStatus.state === "loading" ? "wait" : "pointer",
-                }}
-              >
-                <span>{l.flag}</span> {l.name}
-              </button>
-            ))}
-          </div>
+      {}
+      {renderControlsBar()}
 
-          <strong style={{ color: "#faf7f0", fontSize: "0.92rem", display: "block", marginBottom: 6 }}>
-            AI Sync Offset <span style={{ color: "#e8b84b" }}>{offset > 0 ? `+${offset}` : offset}s</span>
-          </strong>
-          <p style={{ margin: "0 0 8px", color: "#8f8b84", fontSize: "0.72rem" }}>Positif = subtitle lebih lambat · negatif = lebih cepat.</p>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>
-            {[-5, -1, -0.5, 0, 0.5, 1, 5].map((v) => (
-              <button
-                key={v}
-                type="button"
-                onClick={() => applyOffset(v)}
-                style={{
-                  background: offset === v ? "rgba(212,168,67,0.16)" : "rgba(255,255,255,0.05)",
-                  border: offset === v ? "1px solid rgba(212,168,67,0.5)" : "1px solid rgba(255,255,255,0.1)",
-                  color: offset === v ? "#f2d38a" : "#ece9e2",
-                  borderRadius: 8,
-                  padding: "5px 11px",
-                  fontSize: "0.74rem",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                {v === 0 ? "Reset" : v > 0 ? `+${v}s` : `${v}s`}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
-            <button type="button" onClick={() => setUrlInput((v) => !v)} style={{ ...srcBtn, background: "rgba(255,255,255,0.06)" }}>
-              🔗 Dari URL
-            </button>
-            <button type="button" onClick={() => fileRef.current?.click()} style={{ ...srcBtn, background: "rgba(255,255,255,0.06)" }}>
-              📁 Upload File
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".srt,.vtt,text/vtt,application/x-subrip"
-              hidden
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                const r = await subService.loadSubtitleFromFile(f);
-                if (r) setSubStatus({ state: "ok", message: `${r.cues} cue dimuat dari file.` });
-                e.target.value = "";
-              }}
-            />
-          </div>
-          {urlInput && (
-            <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
-              <input
-                value={subUrl}
-                onChange={(e) => setSubUrl(e.target.value)}
-                placeholder="https://…/subtitle.srt"
-                style={{ flex: 1, background: "rgba(0,0,0,0.35)", border: "1px solid rgba(255,255,255,0.14)", borderRadius: 8, color: "#ece9e2", padding: "7px 10px", fontSize: "0.78rem" }}
-              />
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!subUrl.trim()) return;
-                  const r = await subService.loadSubtitleFromUrl(subUrl.trim());
-                  if (r) setSubStatus({ state: "ok", message: `${r.cues} cue dimuat dari URL.` });
-                }}
-                style={{ background: "rgba(212,168,67,0.14)", border: "1px solid rgba(212,168,67,0.45)", color: "#f2d38a", borderRadius: 8, padding: "6px 13px", fontSize: "0.76rem", fontWeight: 700, cursor: "pointer" }}
-              >
-                Muat
-              </button>
-            </div>
-          )}
-          <p style={{ margin: 0, fontSize: "0.74rem", color: subStatus.state === "error" ? "#e89a94" : subStatus.state === "ok" ? "#7fd6a4" : "#8f8b84" }}>
-            {subStatus.state === "loading" ? "⏳ " : subStatus.state === "error" ? "✕ " : subStatus.state === "ok" ? "✓ " : ""}
-            {subStatus.message}
-          </p>
-        </div>
-      )}
+      {}
+      {renderSubtitlePanel()}
     </div>
   );
 }

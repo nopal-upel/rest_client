@@ -1,19 +1,18 @@
-// src/components/StreamPlayer/index.jsx — Orchestrator
-// Wires useVideoStream + useSubtitles into the player UI.
-// Logic lives in hooks; presentational pieces in PlayerControls/SubtitleOverlay.
-import { useRef, useState } from "react";
+
+import { useRef, useState, useEffect } from "react";
+import { Check } from "@phosphor-icons/react";
 import useVideoStream from "./useVideoStream";
 import useSubtitles from "./useSubtitles";
 import PlayerControls from "./PlayerControls";
 import SubtitleOverlay from "./SubtitleOverlay";
+import usePlayerKeyboard from "../../hooks/usePlayerKeyboard";
 
 export default function StreamPlayer({ movieId, imdbId, title, year, type = "movie", season, episode, onError, posterPath }) {
-  // Bridge: useVideoStream (playback) needs subtitle APIs, useSubtitles needs
-  // video state — both go through this ref to avoid circular hook dependencies.
   const subsRef = useRef(null);
   const [reported, setReported] = useState(false);
+  const embedIframeRef = useRef(null);
 
-  const video = useVideoStream({ movieId, imdbId, title, year, type, season, episode, onError, subsRef, posterPath });
+  const video = useVideoStream({ movieId, imdbId, title, year, type, season, episode, onError, subsRef, posterPath, embedIframeRef });
   const subs = useSubtitles({
     videoRef: video.videoRef,
     mImdb: imdbId,
@@ -26,9 +25,28 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
     setMsg: video.setMsg,
     subsRef,
   });
+  usePlayerKeyboard({
+    videoRef: video.videoRef,
+    playing,
+    onTogglePlay: video.togglePlay,
+    onSeek: video.seekTo,
+    onToggleMute: video.toggleMute,
+    onVolume: video.setVolume,
+    onToggleFullscreen: handleFullscreen,
+    muted,
+    vol,
+    enabled: status === "ready",
+  });
 
-  const { status, msg, sourceTag, levels, quality, qOpen, setQOpen, isBuffering } = video;
+  const { status, setStatus, msg, setMsg, sourceTag, levels, quality, qOpen, setQOpen, isBuffering, setIsBuffering } = video;
   const { ctl, playing, cur, dur, muted, vol, isFs, isPip } = video;
+  const handleFullscreen = () => {
+    if (video.isEmbedMode && embedIframeRef.current) {
+      embedIframeRef.current.requestFullscreen().catch(() => {});
+    } else {
+      video.toggleFullscreen();
+    }
+  };
 
   return (
     <div
@@ -37,15 +55,40 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
       onMouseMove={video.showCtl}
       onClick={() => { video.showCtl(); }}
     >
-      <video
-        ref={video.videoRef}
-        playsInline
-        onClick={(e) => { e.stopPropagation(); video.togglePlay(); }}
-        onDoubleClick={(e) => { e.stopPropagation(); video.toggleFullscreen(); }}
-        style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000", cursor: ctl ? "auto" : "none" }}
-      />
+      {}
+      {!video.isEmbedMode && (
+        <video
+          ref={video.videoRef}
+          playsInline
+          onClick={(e) => { e.stopPropagation(); video.togglePlay(); }}
+          onDoubleClick={(e) => { e.stopPropagation(); video.toggleFullscreen(); }}
+          style={{ width: "100%", height: "100%", objectFit: "contain", background: "#000", cursor: ctl ? "auto" : "none" }}
+        />
+      )}
 
-      {/* Loading overlay */}
+      {}
+      {video.isEmbedMode && (
+        <iframe
+          ref={embedIframeRef}
+          src={video.currentEmbedUrl}
+          style={{ width: "100%", height: "100%", border: "none", background: "#000" }}
+          allow="autoplay; fullscreen; picture-in-picture; encrypted-media; clipboard-write"
+          referrerPolicy="no-referrer-when-downgrade"
+          title={title}
+          onLoad={() => {
+            video.setIsBuffering(false);
+            video.setStatus("ready");
+            setMsg("Siap diputar");
+          }}
+          onError={() => {
+            video.setIsBuffering(false);
+            video.setStatus("error");
+            setMsg("Gagal memuat embed. Mencoba sumber lain...");
+          }}
+        />
+      )}
+
+      {}
       {status !== "ready" && (
         <div
           style={{
@@ -78,7 +121,7 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
                       }),
                     });
                     setReported(true);
-                  } catch { /* offline — abaikan */ }
+                  } catch { }
                 }}
                 disabled={reported}
                 style={{
@@ -92,7 +135,7 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
                   opacity: reported ? 0.6 : 1,
                 }}
               >
-                {reported ? "✓ Terima kasih, sudah dilaporkan" : "Laporkan Film Ini"}
+                {reported ? <span style={{display:"flex",alignItems:"center",gap:"6px"}}><Check weight="bold" size={16} color="#7fd6a4" /> Terima kasih, sudah dilaporkan</span> : "Laporkan Film Ini"}
               </button>
             </>
           ) : (
@@ -113,7 +156,7 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
         </div>
       )}
 
-      {/* Buffering Overlay (glassmorphic spinner, shown mid-playback) */}
+      {}
       {status === "ready" && isBuffering && (
         <div
           style={{
@@ -157,12 +200,12 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
         </div>
       )}
 
-      {/* Custom Real-Time Subtitle Overlay (replaces <track> native) */}
-      {status === "ready" && subs.subsOn && (
+      {}
+      {status === "ready" && subs.subsOn && !video.isEmbedMode && (
         <SubtitleOverlay cues={subs.activeCues} bottom={ctl ? 76 : 24} />
       )}
 
-      {/* Custom controls (ganti native — YouTube-style) */}
+      {}
       {status === "ready" && (
         <PlayerControls
           playing={playing} cur={cur} dur={dur} muted={muted} vol={vol} ctl={ctl} fmt={video.fmt}
@@ -175,11 +218,12 @@ export default function StreamPlayer({ movieId, imdbId, title, year, type = "mov
           subLabel={subs.subLabel} subOffset={subs.subOffset}
           onNudge={subs.nudgeSubPersist} onResetOffset={subs.resetOffset}
           isPip={isPip} onTogglePip={video.togglePip}
-          isFs={isFs} onToggleFullscreen={video.toggleFullscreen}
+          isFs={isFs} onToggleFullscreen={handleFullscreen}
+          isEmbedMode={video.isEmbedMode}
         />
       )}
 
-      {/* Transient toast: subtitle retry / HD tersedia */}
+      {}
       {subs.subNote && (
         <div
           style={{

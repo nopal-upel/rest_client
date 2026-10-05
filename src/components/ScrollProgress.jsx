@@ -1,23 +1,18 @@
-// src/components/ScrollProgress.jsx
-// Scroll progress bar + Rotating 3D Spinner Indicator di sudut kanan bawah
-import { useScroll, useSpring, useTransform, motion } from "framer-motion";
+
+import { useScroll, useSpring, useTransform, motion } from "motion/react";
 
 export default function ScrollProgress() {
   const { scrollYProgress } = useScroll();
-
-  // Smooth Spring progress bar
   const scaleX = useSpring(scrollYProgress, {
     stiffness: 200,
     damping: 30,
     restDelta: 0.001,
   });
-
-  // 🌀 Rotasi 0 s.d 720 derajat mengikuti posisi scroll!
   const rotateSpinner = useTransform(scrollYProgress, [0, 1], [0, 720]);
 
   return (
     <>
-      {/* ── Top Progress Bar ─────────────────────── */}
+      {}
       <motion.div
         style={{
           scaleX,
@@ -32,7 +27,7 @@ export default function ScrollProgress() {
         }}
       />
 
-      {/* ── Floating 3D Rotating Wheel Indicator (Pojok Kanan Bawah) ── */}
+      {}
       <motion.div
         className="sp-wheel"
         style={{
@@ -60,7 +55,7 @@ export default function ScrollProgress() {
             transformStyle: "preserve-3d",
           }}
         >
-          {/* Outer Rotating Ring */}
+          {}
           <div
             style={{
               position: "absolute",
@@ -70,7 +65,7 @@ export default function ScrollProgress() {
             }}
           />
 
-          {/* Inner Glowing Core */}
+          {}
           <div
             style={{
               width: "12px",

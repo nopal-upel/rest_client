@@ -13,11 +13,15 @@ export async function connectDb() {
   if (dbReady) return true;
   try {
     await mongoose.connect(MONGODB_URI, {
-      serverSelectionTimeoutMS: 5000,
-      connectTimeoutMS: 3000,
-      bufferCommands: false, // jangan antre query saat reconnect — hindari blocking loop
-      maxPoolSize: 10, // batasi koneksi — cegah churn disconnect/reconnect
-      heartbeatFrequencyMS: 30000, // monitor lebih jarang — kurangi noise
+      serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
+      bufferCommands: false,
+      maxPoolSize: 10,
+      minPoolSize: 2,
+      heartbeatFrequencyMS: 10000,
+      retryWrites: true,
+      retryReads: true,
     });
     dbReady = true;
     console.log(`MongoDB connected — ${mongoose.connection.name} (${MONGODB_URI})`);
@@ -35,6 +39,9 @@ export async function connectDb() {
   mongoose.connection.on("reconnected", () => {
     dbReady = true;
     console.log("MongoDB reconnected");
+  });
+  mongoose.connection.on("error", (err) => {
+    console.error("MongoDB error:", err.message);
   });
   return dbReady;
 }

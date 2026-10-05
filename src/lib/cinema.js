@@ -1,6 +1,4 @@
-// src/lib/cinema.js — Lenis + GSAP ScrollTrigger + scroll-reveal observer.
-// Semua lib di-global (CDN index.html). Scan idempotent + MutationObserver
-// untuk konten async (fetch/infinite scroll). Tidak menyentuh routing/API/data.
+
 const gsap = window.gsap;
 const ScrollTrigger = window.ScrollTrigger;
 
@@ -12,8 +10,6 @@ let visHandler = null;
 function prefersReduced() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
-
-// ── Hero title split reveal ─────────────────────
 function scanHeroSplit() {
   document.querySelectorAll("[data-hero-split]").forEach((el) => {
     if (el.dataset.splitDone) return;
@@ -39,7 +35,6 @@ function scanHeroSplit() {
   });
 }
 
-// ── Section heading reveal ──────────────────────
 function scanHeadings() {
   document.querySelectorAll("[data-cinema-heading]").forEach((el) => {
     if (el.dataset.scanDone) return;
@@ -68,7 +63,6 @@ function scanHeadings() {
   });
 }
 
-// ── Card stagger / fade-in ──────────────────────
 function scanCards() {
   document.querySelectorAll("[data-cinema-stagger]").forEach((el) => {
     if (el.dataset.scanDone) return;
@@ -85,7 +79,7 @@ function scanCards() {
       }
     );
   });
-  // Card standalone (grid halaman, tanpa container stagger)
+  
   document.querySelectorAll("[data-cinema-card]").forEach((card) => {
     if (card.closest("[data-cinema-stagger]")) return;
     if (card.dataset.scanDone) return;
@@ -113,7 +107,6 @@ export function initCinema() {
   if (prefersReduced()) return;
   if (!window.gsap || !window.ScrollTrigger) return;
 
-  // ── Lenis smooth scroll ──────────────────────
   if (window.Lenis && !lenis) {
     lenis = new window.Lenis({ duration: 1.15, smoothWheel: true });
     lenis.on("scroll", ScrollTrigger.update);
@@ -121,7 +114,6 @@ export function initCinema() {
     gsap.ticker.lagSmoothing(0);
   }
 
-  // ── ScrollTrigger + Lenis ────────────────────
   gsap.registerPlugin(ScrollTrigger);
   ScrollTrigger.config({ ignoreMobileResize: true });
 
@@ -129,7 +121,6 @@ export function initCinema() {
   window.addEventListener("load", scanAll);
   document.addEventListener("cinema:refresh", scanAll);
 
-  // Mutasi DOM (fetch async, infinite scroll, route) → rescan debounce
   if (!mo) {
     mo = new MutationObserver(() => {
       clearTimeout(scanTimer);
@@ -141,7 +132,6 @@ export function initCinema() {
   const refresh = () => ScrollTrigger.refresh();
   window.addEventListener("load", refresh);
 
-  // ── Tab hidden → 0% CPU: pause GSAP global timeline + Lenis RAF + CSS animations ──
   if (!visHandler) {
     visHandler = () => {
       if (document.hidden) {

@@ -1,6 +1,5 @@
-// src/components/ScrollReveal.jsx
-// Wrapper untuk scroll-triggered fade-up halus
-import { motion, useInView } from "framer-motion";
+
+import { motion, useInView } from "motion/react";
 import { useRef } from "react";
 
 const variants = {
@@ -44,7 +43,7 @@ export default function ScrollReveal({
       transition={{
         duration,
         delay,
-        ease: [0.22, 1, 0.36, 1], // Smooth cubic-bezier spring feel
+        ease: [0.22, 1, 0.36, 1],
       }}
       style={{ perspective: "1200px", transformStyle: "preserve-3d", ...style }}
       className={className}
