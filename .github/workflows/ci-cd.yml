@@ -92,8 +92,8 @@ jobs:
       - name: Build production bundle
         run: npm run build
         env:
-          VITE_TMDB_API_KEY: ${{ secrets.VITE_TMDB_API_KEY }}
-          VITE_OPENSUBTITLES_API_KEY: ${{ secrets.VITE_OPENSUBTITLES_API_KEY }}
+          VITE_TMDB_API_KEY: ${{ secrets.VITE_TMDB_API_KEY || '' }}
+          VITE_OPENSUBTITLES_API_KEY: ${{ secrets.VITE_OPENSUBTITLES_API_KEY || '' }}
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
