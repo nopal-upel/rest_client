@@ -201,7 +201,9 @@ async function checkEmbedUrlHealth(embedUrl) {
       return false;
     }
     
-    // Quick content check - should contain iframe or video player
+    // Quick content check - should contain iframe or video player.
+    // NOTE: many valid players are JS-rendered SPAs (no <iframe> in raw HTML),
+    // so use a loose keyword match rather than requiring an actual tag.
     const text = await r.text();
     const hasPlayer = /<iframe|<video|<source|player|embed/i.test(text);
     if (!hasPlayer) {
