@@ -54,344 +54,123 @@ async function fetchJson(url, { timeoutMs = 8_000 } = {}) {
   }
 }
 
-// Provider configs - URL patterns aligned with working client-side streamSources.js
-const PROVIDERS = [
-  {
-    id: "vidsrcme",
-    name: "vidsrc.me",
-    priority: 1, // highest priority - returns direct HLS
+// Provider registry loaded from server/providers.json.
+// Tambah/ubah provider di sini → tanpa rebuild, tanpa restart server (reload via /api/admin/reload-providers).
+// Setiap provider punya `kind` yang memicu fetcher:
+//   - "vidsrcme-api"  : API khusus (data.vidsrcme.ru) + WASM decrypt → direct HLS
+//   - "embed-iframe" : fetch HTML embed page, extract <iframe src>
+//   - "embed-query"  : like embed-iframe tapikan URL punya query params
+// Template syntax di `url`:
+//   {type}        -> "movie" | "tv"
+//   {tmdb}        -> TMDB id
+//   {season},{episode} -> optional, diisi "" kalau tidak ada
+//   {&season,episode} -> prefix "&" hanya kalau keduanya ada
+let PROVIDERS = null;
+
+function buildUrl(tmpl, { type, tmdb, season, episode }) {
+  const hasSeason = season && String(season).length > 0;
+  const hasEpisode = episode && String(episode).length > 0;
+  const s = hasSeason ? String(season) : '';
+  const e = hasEpisode ? String(episode) : '';
+
+  return tmpl
+    .replace('{type}', type)
+    .replace('{tmdb}', String(tmdb))
+    .replace('{season}', s)
+    .replace('{episode}', e)
+    .replace('{&season,episode}', (hasSeason && hasEpisode) ? `&s=${s}&e=${e}` : '')
+    .replace('{?season,episode}', (hasSeason && hasEpisode) ? `?s=${s}&e=${e}` : '');
+}
+
+function makeEmbedProvider(entry) {
+  return {
+    id: entry.id,
+    name: entry.name,
+    priority: entry.priority,
     fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      const qs = new URLSearchParams();
-      qs.set("type", type);
-      if (imdb) qs.set("imdb", imdb);
-      if (tmdb) qs.set("tmdb", tmdb);
-      if (season) qs.set("s", season);
-      if (episode) qs.set("e", episode);
-      qs.set("stream_urls", "1");
-      const j = await fetchJson(`https://data.vidsrcme.ru/api.php?${qs}`);
-      if (!j?.data?.stream_urls) return null;
-      const urls = await decryptVidsrcme(j.data.stream_urls, j.vs?.wasm_url);
-      // Also return embed page URL for iframe playback
-      const embedUrl = type === "movie" 
-        ? `https://vidsrc.me/embed/movie?tmdb=${tmdb}`
-        : `https://vidsrc.me/embed/tv?tmdb=${tmdb}&season=${season}&episode=${episode}`;
-      return { urls, fileName: j.data.file_name, imdbId: j.data.imdb_id, provider: "vidsrcme", wasmUrl: j.vs?.wasm_url, embedUrl };
-    },
-  },
-  {
-    id: "vidsrc_to",
-    name: "vidsrc.to",
-    priority: 2,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://vidsrc.to/embed/movie/{tmdbId} or /embed/tv/{tmdbId}/{season}/{episode}
-      const base = type === "movie" ? "https://vidsrc.to/embed/movie" : "https://vidsrc.to/embed/tv";
-      const url = season ? `${base}/${tmdb}/${season}/${episode}` : `${base}/${tmdb}`;
+      const url = buildUrl(entry.url, { type, tmdb, season, episode });
       const html = await fetchText(url);
       const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
       if (!iframeMatch) return null;
       const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "vidsrc_to", embedUrl, qualityHint: "HD" };
+      return {
+        urls: [embedUrl],
+        fileName: '',
+        imdbId: imdb,
+        provider: entry.id,
+        embedUrl,
+        qualityHint: entry.qualityHint || 'HD',
+      };
     },
-  },
-  // DISABLED: 2embed.stream consistently returns 404
-  // {
-  //   id: "2embed_stream",
-  //   name: "2embed.stream",
-  //   priority: 3,
-  //   fetch: async ({ type, imdb, tmdb, season, episode }) => {
-  //     const base = type === "movie" ? "https://www.2embed.stream/embed/movie" : "https://www.2embed.stream/embed/tv";
-  //     const url = season ? `${base}/${tmdb}?s=${season}&e=${episode}` : `${base}/${tmdb}`;
-  //     const html = await fetchText(url);
-  //     const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-  //     if (!iframeMatch) return null;
-  //     let embedUrl = iframeMatch[1];
-  //     if (embedUrl.startsWith("/")) {
-  //       embedUrl = "https://www.2embed.stream" + embedUrl;
-  //     }
-  //     return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "2embed_stream", embedUrl, qualityHint: "HD" };
-  //   },
-  // },
-  {
-    id: "2embed_cc",
-    name: "2embed.cc",
-    priority: 4,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://www.2embed.cc/embed/{tmdbId}
-      const base = "https://www.2embed.cc/embed";
-      const url = `${base}/${tmdb}${season ? `?s=${season}&e=${episode}` : ""}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "2embed_cc", embedUrl, qualityHint: "HD" };
-    },
-  },
-  {
-    id: "superembed",
-    name: "superembed.stream",
-    priority: 5,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://superembed.stream/embed?tmdb=movie_{tmdbId}
-      const params = new URLSearchParams();
-      params.set("tmdb", type === "movie" ? `movie_${tmdb}` : `tv_${tmdb}`);
-      if (season) params.set("season", season);
-      if (episode) params.set("episode", episode);
-      const url = `https://superembed.stream/embed?${params}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "superembed", embedUrl, qualityHint: "HD" };
-    },
-  },
-  {
-    id: "multiembed",
-    name: "multiembed.mov",
-    priority: 6,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://multiembed.mov/?video_id={tmdbId}&tmdb=1
-      const params = new URLSearchParams();
-      params.set("video_id", tmdb);
-      params.set("tmdb", "1");
-      if (season) params.set("s", season);
-      if (episode) params.set("e", episode);
-      const url = `https://multiembed.mov/?${params}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "multiembed", embedUrl, qualityHint: "SD" };
-    },
-  },
-  {
-    id: "embed_su",
-    name: "embed.su",
-    priority: 7,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://embed.su/embed/movie/{tmdbId}
-      const base = type === "movie" ? "https://embed.su/embed/movie" : "https://embed.su/embed/tv";
-      const url = season ? `${base}/${tmdb}?s=${season}&e=${episode}` : `${base}/${tmdb}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "embed_su", embedUrl, qualityHint: "HD" };
-    },
-  },
-  {
-    id: "cinezone",
-    name: "cinezone.to",
-    priority: 8,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://cinezone.to/embed/movie/{tmdbId}
-      const base = type === "movie" ? "https://cinezone.to/embed/movie" : "https://cinezone.to/embed/tv";
-      const url = season ? `${base}/${tmdb}?s=${season}&e=${episode}` : `${base}/${tmdb}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "cinezone", embedUrl, qualityHint: "HD" };
-    },
-  },
-  {
-    id: "hdtoday",
-    name: "hdtoday.cc",
-    priority: 9,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://hdtoday.cc/embed/movie/{tmdbId}
-      const base = type === "movie" ? "https://hdtoday.cc/embed/movie" : "https://hdtoday.cc/embed/tv";
-      const url = season ? `${base}/${tmdb}?s=${season}&e=${episode}` : `${base}/${tmdb}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "hdtoday", embedUrl, qualityHint: "HD" };
-    },
-  },
-  {
-    id: "myflixer",
-    name: "myflixer.pw",
-    priority: 10,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://myflixer.pw/embed/{tmdbId}
-      const base = "https://myflixer.pw/embed";
-      const url = `${base}/${tmdb}${season ? `?s=${season}&e=${episode}` : ""}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "myflixer", embedUrl, qualityHint: "HD" };
-    },
-  },
-  {
-    id: "bflix",
-    name: "bflix.to",
-    priority: 11,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://bflix.to/embed/movie/{tmdbId}
-      const base = type === "movie" ? "https://bflix.to/embed/movie" : "https://bflix.to/embed/tv";
-      const url = season ? `${base}/${tmdb}?s=${season}&e=${episode}` : `${base}/${tmdb}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "bflix", embedUrl, qualityHint: "HD" };
-    },
-  },
-  {
-    id: "sockshare",
-    name: "sockshare.ac",
-    priority: 12,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://sockshare.ac/embed/{tmdbId}
-      const base = "https://sockshare.ac/embed";
-      const url = `${base}/${tmdb}${season ? `?s=${season}&e=${episode}` : ""}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "sockshare", embedUrl, qualityHint: "SD" };
-    },
-  },
-  {
-    id: "vidlink",
-    name: "vidlink.pro",
-    priority: 13,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://vidlink.pro/movie/{tmdbId}
-      const base = type === "movie" ? "https://vidlink.pro/movie" : "https://vidlink.pro/tv";
-      const url = season ? `${base}/${tmdb}?s=${season}&e=${episode}` : `${base}/${tmdb}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "vidlink", embedUrl, qualityHint: "HD" };
-    },
-  },
-  {
-    id: "moviebox",
-    name: "moviebox.pro",
-    priority: 14,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://moviebox.pro/embed/movie/{tmdbId}
-      const base = type === "movie" ? "https://moviebox.pro/embed/movie" : "https://moviebox.pro/embed/tv";
-      const url = season ? `${base}/${tmdb}?s=${season}&e=${episode}` : `${base}/${tmdb}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "moviebox", embedUrl, qualityHint: "HD" };
-    },
-  },
-  {
-    id: "fembed",
-    name: "fembed-hd.com",
-    priority: 15,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://fembed-hd.com/v/{tmdbId}
-      const base = "https://fembed-hd.com/v";
-      const url = `${base}/${tmdb}${season ? `?s=${season}&e=${episode}` : ""}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "fembed", embedUrl, qualityHint: "HD" };
-    },
-  },
-  {
-    id: "gdrive",
-    name: "driveplayer.net",
-    priority: 16,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://driveplayer.net/embed/{tmdbId}
-      const base = "https://driveplayer.net/embed";
-      const url = `${base}/${tmdb}${season ? `?s=${season}&e=${episode}` : ""}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "gdrive", embedUrl, qualityHint: "SD" };
-    },
-  },
-  {
-    id: "streamwish",
-    name: "streamwish.to",
-    priority: 17,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://streamwish.to/e/{tmdbId}
-      const base = "https://streamwish.to/e";
-      const url = `${base}/${tmdb}${season ? `?s=${season}&e=${episode}` : ""}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "streamwish", embedUrl, qualityHint: "SD" };
-    },
-  },
-  {
-    id: "filemoon",
-    name: "filemoon.sx",
-    priority: 18,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://filemoon.sx/e/{tmdbId}
-      const base = "https://filemoon.sx/e";
-      const url = `${base}/${tmdb}${season ? `?s=${season}&e=${episode}` : ""}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "filemoon", embedUrl, qualityHint: "SD" };
-    },
-  },
-  {
-    id: "voe",
-    name: "voe.sx",
-    priority: 19,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://voe.sx/e/{tmdbId}
-      const base = "https://voe.sx/e";
-      const url = `${base}/${tmdb}${season ? `?s=${season}&e=${episode}` : ""}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "voe", embedUrl, qualityHint: "SD" };
-    },
-  },
-  {
-    id: "123embed",
-    name: "123embed.site",
-    priority: 20,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://api.123embed.site/embed/{tmdbId}
-      const base = "https://api.123embed.site/embed";
-      const url = `${base}/${tmdb}${season ? `?s=${season}&e=${episode}` : ""}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "123embed", embedUrl, qualityHint: "SD" };
-    },
-  },
-  {
-    id: "smashystream",
-    name: "smashystream.com",
-    priority: 21,
-    fetch: async ({ type, imdb, tmdb, season, episode }) => {
-      // Working pattern: https://embed.smashystream.com/playere.php?tmdb={tmdbId}
-      const params = new URLSearchParams();
-      params.set("tmdb", tmdb);
-      if (season) params.set("s", season);
-      if (episode) params.set("e", episode);
-      const url = `https://embed.smashystream.com/playere.php?${params}`;
-      const html = await fetchText(url);
-      const iframeMatch = html.match(/<iframe[^>]+src=["']([^"']+)["']/i);
-      if (!iframeMatch) return null;
-      const embedUrl = iframeMatch[1];
-      return { urls: [embedUrl], fileName: "", imdbId: imdb, provider: "smashystream", embedUrl, qualityHint: "SD" };
-    },
-  },
-];
+  };
+}
+
+export async function loadProviders() {
+  if (PROVIDERS) return PROVIDERS;
+  try {
+    const { readFileSync } = await import('node:fs');
+    const { fileURLToPath } = await import('node:url');
+    const data = JSON.parse(
+      readFileSync(fileURLToPath(new URL('../providers.json', import.meta.url)), 'utf8')
+    );
+    PROVIDERS = data.providers
+      .filter((p) => p.enabled !== false)
+      .map((p) => {
+        if (p.kind === 'vidsrcme-api') {
+          return {
+            id: p.id,
+            name: p.name,
+            priority: p.priority,
+            fetch: async ({ type, imdb, tmdb, season, episode }) => {
+              const qs = new URLSearchParams();
+              qs.set('type', type);
+              if (imdb) qs.set('imdb', imdb);
+              if (tmdb) qs.set('tmdb', tmdb);
+              if (season) qs.set('s', season);
+              if (episode) qs.set('e', episode);
+              qs.set('stream_urls', '1');
+              const j = await fetchJson(`https://data.vidsrcme.ru/api.php?${qs}`);
+              if (!j?.data?.stream_urls) return null;
+              const urls = await decryptVidsrcme(j.data.stream_urls, j.vs?.wasm_url);
+              const embedUrl = type === 'movie'
+                ? `https://vidsrc.me/embed/movie?tmdb=${tmdb}`
+                : `https://vidsrc.me/embed/tv?tmdb=${tmdb}&season=${season}&episode=${episode}`;
+              return { urls, fileName: j.data.file_name, imdbId: j.data.imdb_id, provider: 'vidsrcme', wasmUrl: j.vs?.wasm_url, embedUrl };
+            },
+          };
+        }
+        if (p.kind === 'embed-query') {
+          return {
+            id: p.id,
+            name: p.name,
+            priority: p.priority,
+            fetch: async ({ type, imdb, tmdb, season, episode }) => {
+              const url = buildUrl(p.url, { type, tmdb, season, episode });
+              return {
+                urls: [url],
+                fileName: '',
+                imdbId: imdb,
+                provider: p.id,
+                embedUrl: url,
+                qualityHint: p.qualityHint || 'HD',
+              };
+            },
+          };
+        }
+        return makeEmbedProvider(p);
+      });
+  } catch (err) {
+    console.error('[streamAggregator] Failed to load providers.json, falling back to empty:', err.message);
+    PROVIDERS = [];
+  }
+  return PROVIDERS;
+}
+
+// Reload provider registry from disk (call after editing providers.json without restart)
+export function reloadProviders() {
+  PROVIDERS = null;
+  return loadProviders();
+}
 
 async function fetchText(url, { timeoutMs = 15_000 } = {}) {
   const ctrl = new AbortController();
@@ -519,7 +298,7 @@ export async function getAggregatedStreamSources({ type, imdb, tmdb, season, epi
 
   // Fetch all providers in parallel with timeout
   const results = await Promise.allSettled(
-    PROVIDERS.map((p) => 
+    (await loadProviders()).map((p) => 
       Promise.race([
         p.fetch({ type, imdb, tmdb, season, episode }).then((r) => r ? { ...r, providerPriority: p.priority } : null),
         new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000))

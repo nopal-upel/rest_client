@@ -1,6 +1,8 @@
-# UpelFilm (rest_client)
+# Plix
 
 Netflix-style streaming app — React 19 + Vite + TMDB.
+
+**Open source** under the [MIT license](LICENSE). Stream providers are data-driven: add or edit a provider in `server/providers.json` and reload at runtime — no rebuild, no restart.
 
 ## Setup
 
@@ -9,14 +11,22 @@ Netflix-style streaming app — React 19 + Vite + TMDB.
 cp .env.example .env
 # isi TMDB_API_KEY=... (server-side key)
 
-# 2. Dev
+# 2. Install dependencies (frontend + backend)
 npm install
-npm run dev
+npm run backend    # installs backend deps into server/
 
-# 3. Production
+# 3. Dev
+npm run dev        # frontend on Vite
+npm start          # backend Express server on :3000
+
+# 4. Production
 npm run build
-npm start          # serve dist + semua proxy di localhost:3000
+npm start          # serves dist + all proxies on localhost:3000
 ```
+
+> This project uses a **two-package split**: root `package.json` for the frontend and
+> Vercel serverless functions, `server/package.json` for the Express backend.
+> See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Production Deployment
 
@@ -52,6 +62,18 @@ See `.env.example` for required variables:
 - `MONGODB_URI` - MongoDB connection string
 - `REDIS_URL` - Redis connection string (optional)
 - `SENTRY_DSN` - Sentry DSN for error tracking (optional)
+
+## Stream Providers
+
+Providers are configured in `server/providers.json`. Reload without restarting:
+
+```bash
+curl -X POST http://localhost:3000/api/admin/reload-providers
+curl http://localhost:3000/api/admin/providers
+```
+
+See [docs/PROVIDERS.md](docs/PROVIDERS.md) for the template syntax and how to add
+a custom provider.
 
 ## Features Implemented
 

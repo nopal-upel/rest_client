@@ -1,0 +1,182 @@
+{
+  "_comment": "Plix stream provider registry. Tambah/ubah provider di sini — tanpa rebuild. Setiap entry punya `kind` yang memicu fetcher yang tepat. Lihat docs/PROVIDERS.md untuk contoh custom provider.",
+
+  "providers": [
+    {
+      "id": "vidsrcme",
+      "name": "vidsrc.me",
+      "priority": 1,
+      "enabled": true,
+      "kind": "vidsrcme-api",
+      "_note": "Satu-satunya provider yang return direct HLS (m3u8). Kuncinya di data.vidsrcme.ru/api.php, response di-enkripsi via WASM (lihat decryptVidsrcme)."
+    },
+    {
+      "id": "vidsrc_to",
+      "name": "vidsrc.to",
+      "priority": 2,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://vidsrc.to/embed/{type}/{tmdb}{?season,episode}",
+      "_note": "type=movie|tv. Season/episode optional."
+    },
+    {
+      "id": "2embed_stream",
+      "name": "2embed.stream",
+      "priority": 3,
+      "enabled": false,
+      "kind": "embed-iframe",
+      "url": "https://www.2embed.stream/embed/{type}/{tmdb}{?season,episode}",
+      "_note": "Disabled: consistently returns 404. Aktifkan kembali kalau provider bangkit."
+    },
+    {
+      "id": "2embed_cc",
+      "name": "2embed.cc",
+      "priority": 4,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://www.2embed.cc/embed/{tmdb}{?season,episode}"
+    },
+    {
+      "id": "superembed",
+      "name": "superembed.stream",
+      "priority": 5,
+      "enabled": true,
+      "kind": "embed-query",
+      "url": "https://superembed.stream/embed?tmdb={type}_{tmdb}{&season,episode}",
+      "_note": "type=movie|tv, diprefix ke tmdb param."
+    },
+    {
+      "id": "multiembed",
+      "name": "multiembed.mov",
+      "priority": 6,
+      "enabled": true,
+      "kind": "embed-query",
+      "url": "https://multiembed.mov/?video_id={tmdb}&tmdb=1{&season,episode}"
+    },
+    {
+      "id": "embed_su",
+      "name": "embed.su",
+      "priority": 7,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://embed.su/embed/{type}/{tmdb}{?season,episode}"
+    },
+    {
+      "id": "cinezone",
+      "name": "cinezone.to",
+      "priority": 8,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://cinezone.to/embed/{type}/{tmdb}{?season,episode}"
+    },
+    {
+      "id": "hdtoday",
+      "name": "hdtoday.cc",
+      "priority": 9,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://hdtoday.cc/embed/{type}/{tmdb}{?season,episode}"
+    },
+    {
+      "id": "myflixer",
+      "name": "myflixer.pw",
+      "priority": 10,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://myflixer.pw/embed/{tmdb}{?season,episode}"
+    },
+    {
+      "id": "bflix",
+      "name": "bflix.to",
+      "priority": 11,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://bflix.to/embed/{type}/{tmdb}{?season,episode}"
+    },
+    {
+      "id": "sockshare",
+      "name": "sockshare.ac",
+      "priority": 12,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://sockshare.ac/embed/{tmdb}{?season,episode}"
+    },
+    {
+      "id": "vidlink",
+      "name": "vidlink.pro",
+      "priority": 13,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://vidlink.pro/{type}/{tmdb}{?season,episode}",
+      "_note": "Path beda: /movie/{id} bukan /embed/movie/{id}."
+    },
+    {
+      "id": "moviebox",
+      "name": "moviebox.pro",
+      "priority": 14,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://moviebox.pro/embed/{type}/{tmdb}{?season,episode}"
+    },
+    {
+      "id": "fembed",
+      "name": "fembed-hd.com",
+      "priority": 15,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://fembed-hd.com/v/{tmdb}{?season,episode}",
+      "_note": "Path /v/{id}, bukan /embed/."
+    },
+    {
+      "id": "gdrive",
+      "name": "driveplayer.net",
+      "priority": 16,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://driveplayer.net/embed/{tmdb}{?season,episode}"
+    },
+    {
+      "id": "streamwish",
+      "name": "streamwish.to",
+      "priority": 17,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://streamwish.to/e/{tmdb}{?season,episode}",
+      "_note": "Path /e/{id}."
+    },
+    {
+      "id": "filemoon",
+      "name": "filemoon.sx",
+      "priority": 18,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://filemoon.sx/e/{tmdb}{?season,episode}",
+      "_note": "Path /e/{id}."
+    },
+    {
+      "id": "voe",
+      "name": "voe.sx",
+      "priority": 19,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://voe.sx/e/{tmdb}{?season,episode}",
+      "_note": "Path /e/{id}."
+    },
+    {
+      "id": "123embed",
+      "name": "123embed.site",
+      "priority": 20,
+      "enabled": true,
+      "kind": "embed-iframe",
+      "url": "https://api.123embed.site/embed/{tmdb}{?season,episode}"
+    },
+    {
+      "id": "smashystream",
+      "name": "smashystream.com",
+      "priority": 21,
+      "enabled": true,
+      "kind": "embed-query",
+      "url": "https://embed.smashystream.com/playere.php?tmdb={tmdb}{&season,episode}"
+    }
+  ]
+}

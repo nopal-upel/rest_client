@@ -675,6 +675,35 @@ app.post(
   }
 );
 
+// ── Provider registry reload (dev/ops) ──
+// Edit server/providers.json lalu panggil endpoint ini → reload tanpa restart.
+app.post(
+  "/api/admin/reload-providers",
+  rateLimit({ windowMs: 60_000, max: 10, label: "reload-providers" }),
+  async (req, res) => {
+    try {
+      const mod = await import("./server/services/streamAggregator.js");
+      const n = (await mod.reloadProviders()).length;
+      res.json({ ok: true, providers: n });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+);
+app.get(
+  "/api/admin/providers",
+  rateLimit({ windowMs: 60_000, max: 30, label: "providers" }),
+  async (req, res) => {
+    try {
+      const mod = await import("./server/services/streamAggregator.js");
+      const providers = (await mod.loadProviders()).map((p) => ({ id: p.id, name: p.name, priority: p.priority }));
+      res.json({ providers });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  }
+);
+
 // Static build
 app.use(express.static(path.join(__dirname, "dist")));
 

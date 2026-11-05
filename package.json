@@ -8,8 +8,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "backend": "cd server && npm install --prefer-offline && node ../server.js",
-    "start": "cd server && node ../server.js"
+    "backend": "cd server && npm install --prefer-offline",
+    "start": "node server.js"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
