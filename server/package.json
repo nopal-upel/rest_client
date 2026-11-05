@@ -1,0 +1,20 @@
+{
+  "name": "plix-backend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Backend dependencies for Plix streaming server (Express + Mongo + Redis).",
+  "dependencies": {
+    "axios": "^1.19.0",
+    "cookie-parser": "^1.4.7",
+    "express": "^5.2.1",
+    "http-proxy-middleware": "^4.2.0",
+    "jose": "^6.2.12",
+    "mongoose": "^9.9.1",
+    "node-cron": "^4.6.0",
+    "redis": "^6.2.0"
+  },
+  "devDependencies": {
+    "cheerio": "^1.2.0"
+  }
+}
