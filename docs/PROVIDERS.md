@@ -33,6 +33,7 @@ episode, and `https://embed.smashystream.com/playere.php?tmdb=555` for a movie.
 | `embed-iframe`   | Fetch the embed page, extract the first `<iframe src>`          |
 | `embed-query`    | The URL itself is the embed URL (no fetch)                      |
 | `vidsrcme-api`   | Query `data.vidsrcme.ru`, decrypt HLS via WASM (client-side)    |
+| `vidsrc-sh`      | Pure Node.js fetcher for vidsrc.sh/buzz. Flow: vs_src.php → CFG → CONFIG → stream API → WASM decrypt → m3u8. Returns direct HLS URLs (no iframe needed). |
 
 ## Provider Fields
 

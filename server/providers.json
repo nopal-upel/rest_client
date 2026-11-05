@@ -11,13 +11,31 @@
       "_note": "Satu-satunya provider yang return direct HLS (m3u8). Kuncinya di data.vidsrcme.ru/api.php, response di-enkripsi via WASM (lihat decryptVidsrcme)."
     },
     {
+      "id": "vidsrc_sh",
+      "name": "vidsrc.sh",
+      "priority": 2,
+      "enabled": true,
+      "kind": "vidsrc-sh",
+      "url": "https://vidsrc.sh/embed/{type}/{tmdb}{?season,episode}",
+      "_note": "Pure Node.js fetcher (no browser). Flow: vs_src.php -> embed page (window.CFG) -> player page (window.CONFIG) -> stream API with api_token -> WASM decrypt (ChaCha20) -> m3u8. Verified: 3 HLS sources for movie 555."
+    },
+    {
+      "id": "vidsrc_buzz",
+      "name": "vidsrc.buzz",
+      "priority": 3,
+      "enabled": false,
+      "kind": "vidsrc-sh",
+      "url": "https://vidsrc.buzz/embed/{type}/{tmdb}{?season,episode}",
+      "_note": "Disabled: API endpoint returns 404. May be down or changed. Re-enable when fixed."
+    },
+    {
       "id": "vidsrc_to",
       "name": "vidsrc.to",
-      "priority": 2,
+      "priority": 4,
       "enabled": true,
       "kind": "embed-iframe",
       "url": "https://vidsrc.to/embed/{type}/{tmdb}{?season,episode}",
-      "_note": "type=movie|tv. Season/episode optional."
+      "_note": "Redirects to vidsrc.sh."
     },
     {
       "id": "2embed_stream",

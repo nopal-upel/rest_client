@@ -3,6 +3,23 @@
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 
+// Lazy import browserRenderer (puppeteer-core) — only loaded when a browser-render provider is used
+let browserRenderer = null;
+async function getBrowserRenderer() {
+  if (browserRenderer) return browserRenderer;
+  try {
+    browserRenderer = await import('./browserRenderer.js');
+    if (!browserRenderer.isAvailable()) {
+      console.warn('[streamAggregator] puppeteer-core not available, browser-render providers disabled');
+      return null;
+    }
+    return browserRenderer;
+  } catch (err) {
+    console.warn('[streamAggregator] Failed to load browserRenderer:', err.message);
+    return null;
+  }
+}
+
 // In-memory cache with TTL (5 min for sources, 30 min for WASM)
 const CACHE = new Map();
 const WASM_CACHE = new Map();
@@ -153,6 +170,48 @@ export async function loadProviders() {
                 provider: p.id,
                 embedUrl: url,
                 qualityHint: p.qualityHint || 'HD',
+              };
+            },
+          };
+        }
+        if (p.kind === 'browser-render') {
+          return {
+            id: p.id,
+            name: p.name,
+            priority: p.priority,
+            fetch: async ({ type, imdb, tmdb, season, episode }) => {
+              const br = await getBrowserRenderer();
+              if (!br) return null;
+              const url = buildUrl(p.url, { type, tmdb, season, episode });
+              const result = await br.renderAndExtract(url);
+              if (!result) return null;
+              return {
+                urls: result.urls,
+                fileName: '',
+                imdbId: imdb,
+                provider: p.id,
+                embedUrl: result.embedUrl,
+                qualityHint: p.qualityHint || 'HD',
+              };
+            },
+          };
+        }
+        if (p.kind === 'vidsrc-sh') {
+          return {
+            id: p.id,
+            name: p.name,
+            priority: p.priority,
+            fetch: async ({ type, imdb, tmdb, season, episode }) => {
+              const { fetchVidsrcSh } = await import('./vidsrc-sh.js');
+              const result = await fetchVidsrcSh({ type, tmdb, season, episode });
+              if (!result) return null;
+              return {
+                urls: result.urls,
+                fileName: '',
+                imdbId: result.imdbId || imdb,
+                provider: p.id,
+                embedUrl: result.embedUrl,
+                qualityHint: result.qualityHint || 'HD',
               };
             },
           };
@@ -313,9 +372,11 @@ export async function getAggregatedStreamSources({ type, imdb, tmdb, season, epi
     .map((r) => r.value);
 
   // Filter out sources with broken embed URLs (404, etc.)
-  // Only check embedUrl if present (iframe providers)
-  let sourcesWithEmbed = sources.filter(s => s.embedUrl);
-  const sourcesWithoutEmbed = sources.filter(s => !s.embedUrl);
+  // Only check embedUrl if present (iframe providers).
+  // Skip health check for providers that already return direct m3u8/mpd URLs
+  // (they don't need an embed page — the stream is already resolved).
+  let sourcesWithEmbed = sources.filter(s => s.embedUrl && !s.urls?.some(u => /\.(m3u8|mpd)(\?|$)/i.test(u)));
+  const sourcesWithoutEmbed = sources.filter(s => !s.embedUrl || s.urls?.some(u => /\.(m3u8|mpd)(\?|$)/i.test(u)));
   
   if (sourcesWithEmbed.length > 0) {
     const healthResults = await Promise.allSettled(
