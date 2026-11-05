@@ -106,6 +106,18 @@ async function fetchVidsrcSh({ type, tmdb, season, episode }) {
   if (!configMatch) return null;
   const CONFIG = JSON.parse(configMatch[1]);
 
+  // TV pages may not have api — return embed URL for iframe fallback
+  if (!CONFIG.api) {
+    return {
+      urls: [embedUrl],
+      fileName: '',
+      imdbId: '',
+      provider: 'vidsrc-sh',
+      embedUrl,
+      qualityHint: 'HD',
+    };
+  }
+
   // 4. stream API with token
   const streamApi = CONFIG.api + "&api_token=" + encodeURIComponent(CONFIG.apiToken);
   const j4 = await fetchJson(streamApi, { referer: playerUrl });
