@@ -1,12 +1,11 @@
-
 const BASE = "/api/tm";
 const IMG = "https://image.tmdb.org/t/p/w500";
 const IMG_LG = "https://image.tmdb.org/t/p/w780";
 const IMG_BG = "https://image.tmdb.org/t/p/original";
 
-
 let lastReqAt = 0;
 const MIN_GAP = 280;
+const TIMEOUT = 30000; // 30 detik timeout
 
 async function req(path, attempt = 0, signal, noBase = false) {
   const wait = Math.max(0, lastReqAt + MIN_GAP - Date.now());
@@ -14,17 +13,47 @@ async function req(path, attempt = 0, signal, noBase = false) {
   lastReqAt = Date.now();
 
   const url = noBase ? path : `${BASE}${path}`;
-  let res = await fetch(url, { signal });
-
   
+  // Buat timeout wrapper
+  const timeoutSignal = new AbortController();
+  const combinedSignal = signal || timeoutSignal.signal;
+  
+  let res;
+  try {
+    const fetchPromise = fetch(url, { signal: combinedSignal });
+    
+    if (TIMEOUT) {
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error("TMDB TIMEOUT")), TIMEOUT)
+      );
+      res = await Promise.race([fetchPromise, timeoutPromise]);
+    } else {
+      res = await fetchPromise;
+    }
+  } catch (err) {
+    // Retry untuk timeout atau network error
+    if (attempt < 4 && (err.message === "TMDB TIMEOUT" || err.name === "AbortError")) {
+      await new Promise((r) => setTimeout(r, 2000 * Math.pow(2, attempt)));
+      return req(path, attempt + 1, signal, noBase);
+    }
+    throw err;
+  }
+
   if (res.status === 429 && attempt < 4) {
     const retryAfter = Number(res.headers.get("Retry-After")) || 1.5;
     await new Promise((r) => setTimeout(r, retryAfter * 1000));
     return req(path, attempt + 1, signal, noBase);
   }
-  
-  if (res.status >= 500 && attempt < 2) {
-    await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+
+  // Retry untuk 502 dengan exponential backoff
+  if (res.status === 502 && attempt < 4) {
+    await new Promise((r) => setTimeout(r, 2000 * Math.pow(2, attempt)));
+    return req(path, attempt + 1, signal, noBase);
+  }
+
+  // Retry untuk error server lain (500+)
+  if (res.status >= 500 && attempt < 3) {
+    await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
     return req(path, attempt + 1, signal, noBase);
   }
   if (!res.ok) throw new Error(`TMDB ${res.status}`);
@@ -34,14 +63,11 @@ async function req(path, attempt = 0, signal, noBase = false) {
 export const imgUrl = (p, size = "w500") => (p ? `${IMG.replace("w500", size)}${p}` : null);
 export const backdropUrl = (p) => (p ? `${IMG_BG}${p}` : null);
 
-
 export const fallbackImg = (w = 300, h = 450, text = "?") =>
   "data:image/svg+xml;charset=utf-8," +
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '"><rect width="100%" height="100%" fill="#12121a"/><text x="50%" y="50%" font-family="sans-serif" font-size="' + Math.round(w / 4) + '" fill="#e8b84b" text-anchor="middle" dominant-baseline="middle">' + text + "</text></svg>"
   );
-
-
 
 export async function fetchMovies({ genreId, category, page = 1, query, maxPages = Infinity, originalLanguage } = {}) {
   const seen = new Set();
@@ -82,7 +108,6 @@ export async function fetchMoviesPage({ genreId, category, page = 1, query, orig
   return { movies: (data.results || []).map(norm), totalPages: data.total_pages || 1 };
 }
 
-
 export async function fetchMultiSearch({ query, page = 1 } = {}, signal) {
   const data = await req(`/search/multi?query=${encodeURIComponent(query)}&page=${page}&include_adult=false`, 0, signal);
   const grouped = { movie: [], tv: [], person: [] };
@@ -103,7 +128,6 @@ export async function fetchMultiSearch({ query, page = 1 } = {}, signal) {
   return { ...grouped, totalPages: data.total_pages || 1 };
 }
 
-
 export async function fetchTvPage({ genreId, category, page = 1, originalLanguage, withoutGenre } = {}) {
   let path = "/discover/tv";
   const params = [`page=${page}`, "include_adult=false"];
@@ -116,7 +140,6 @@ export async function fetchTvPage({ genreId, category, page = 1, originalLanguag
   if (category === "trending") path = "/trending/tv/week";
   if (category === "latest") params.push("sort_by=first_air_date.desc");
   if (category === "upcoming") params.push(`first_air_date.gte=${new Date().toISOString().slice(0, 10)}`);
-  
   
   if (originalLanguage && category === "top-rated") {
     path = "/discover/tv";
@@ -162,12 +185,10 @@ function normTv(m) {
   };
 }
 
-
 export async function fetchGenres() {
   const { genres } = await req("/genre/movie/list");
   return genres || [];
 }
-
 
 export async function fetchMovieDetail(id) {
   const d = await req(`/api/media/movie/${id}`, 0, undefined, true);
@@ -176,18 +197,24 @@ export async function fetchMovieDetail(id) {
 
 export function getTrailerEmbed(data) {
   const v = data?.videos?.results?.find((x) => x.type === "Trailer" && x.site === "YouTube") || data?.videos?.results?.[0];
-  if (v?.key) return `https://www.youtube.com/embed/${v.key}?rel=0`;
-  if (data?.title) return `https://www.youtube.com/embed?listType=search&list=${encodeURIComponent(`${data.title} trailer`)}`;
+  if (v?.key) return v.key;
   return "";
 }
 
-
 export async function fetchTrailer(id) {
-  const d = await req(`/movie/${id}/videos`);
-  const v = (d.results || []).find((x) => x.type === "Trailer" && x.site === "YouTube") || (d.results || [])[0];
-  return v?.key ? `https://www.youtube.com/embed/${v.key}?rel=0` : "";
+  try {
+    const d = await req(`/movie/${id}/videos`);
+    const v = (d.results || []).find((x) => x.type === "Trailer" && x.site === "YouTube") || (d.results || [])[0];
+    if (v?.key) return v.key;
+  } catch (err) {
+    try {
+      const detail = await fetchMovieDetail(id);
+      const v2 = detail?.videos?.results?.find((x) => x.type === "Trailer" && x.site === "YouTube");
+      if (v2?.key) return v2.key;
+    } catch {}
+  }
+  return "";
 }
-
 
 export async function fetchPersonMovies(personId) {
   const d = await req(`/person/${personId}/movie_credits`);
@@ -225,7 +252,6 @@ function norm(m) {
     naver_news: m.naver_news || m.aggregated_data?.naver_news || null,
   };
 }
-
 
 export async function fetchPersonDetail(personId) {
   const d = await req(`/person/${personId}?append_to_response=combined_credits,external_ids`);

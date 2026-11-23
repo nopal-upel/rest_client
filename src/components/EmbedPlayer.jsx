@@ -1,15 +1,46 @@
-
 import { useEffect, useRef, useState, useCallback } from "react";
 import { getSourcesForMedia } from "../utils/streamSources";
-import AIStreamPicker from "../services/aiStreamPicker";
 import AISubtitleService, { LANGS } from "../services/aiSubtitleService";
-import { 
-  Robot, Gear, ArrowsOutSimple, ArrowsInSimple, 
-  ClosedCaptioning, LinkSimple, FileArrowUp, X, Check 
+import {
+  Robot, Gear, ArrowsOutSimple, ArrowsInSimple,
+  ClosedCaptioning, LinkSimple, FileArrowUp, X, Check
 } from "@phosphor-icons/react";
 
-const picker = new AIStreamPicker();
 const subService = new AISubtitleService();
+
+// Test source by creating a hidden iframe
+const testSource = async (source) => {
+  return new Promise((resolve) => {
+    const iframe = document.createElement("iframe");
+    iframe.src = source.url;
+    iframe.style = "position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;";
+    iframe.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture");
+    iframe.setAttribute("allowfullscreen", "");
+    document.body.appendChild(iframe);
+
+    let done = false;
+    const cleanup = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(loadTimer);
+      try { iframe.remove(); } catch {}
+    };
+
+    const loadTimer = setTimeout(() => {
+      cleanup();
+      resolve(false);
+    }, 5000);
+
+    iframe.onload = () => {
+      cleanup();
+      resolve(true);
+    };
+    iframe.onerror = () => {
+      cleanup();
+      resolve(false);
+    };
+  });
+};
 
 function qualityColor(q) {
   return q === "Tinggi" ? "#3fb26f" : q === "Sedang" ? "#d4a843" : "#c0564f";
@@ -43,6 +74,8 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
   const [subUrl, setSubUrl] = useState("");
   const [urlInput, setUrlInput] = useState(false);
   const [panel, setPanel] = useState(null);
+  const [sourceMode, setSourceMode] = useState("auto");
+  const [availableSources, setAvailableSources] = useState([]);
   const videoReadyRef = useRef(false);
   const [videoReady, setVideoReady] = useState(false);
   const fileRef = useRef(null);
@@ -54,6 +87,7 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
   const videoContainerRef = useRef(null);
   const videoReadyTimer = useRef(null);
   const iframeLoadTimer = useRef(null);
+
   const loadSubs = useCallback(async (code) => {
     setSubStatus({ state: "loading", message: `Memuat subtitle ${code}…` });
     const r = await subService.loadSubtitles(tmdbId, code, mediaType, { season, episode });
@@ -77,13 +111,22 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
       const data = await res.json();
       
       const sources = data?._meta?.allSources || [];
-      const withEmbed = sources.find(s => s.embedUrl && s.embedUrl.startsWith("http"));
-      if (withEmbed) {
-        setActive({ 
-          url: withEmbed.embedUrl, 
-          name: `Server (${withEmbed.provider})`, 
-          quality: data._ai?.quality?.label || "HD" 
-        });
+      const embedSources = sources.filter(s => s.embedUrl && s.embedUrl.startsWith("http"));
+      if (embedSources.length > 0) {
+        // Kumpulkan semua sumber server yang valid untuk dipilih pengguna
+        const serverList = embedSources.map(s => ({
+          url: s.embedUrl,
+          name: `Server (${s.provider})`,
+          quality: data._ai?.quality?.label || "HD",
+          provider: s.provider,
+        }));
+        setAvailableSources(serverList);
+        validSources.current = serverList;
+        // Pilih yang terbaik (pertama) atau yang tersimpan sebelumnya
+        const savedIdx = parseInt(localStorage.getItem(`sourceIdx_${tmdbId}_${mediaType}`) || "0");
+        const idx = Math.min(savedIdx, serverList.length - 1);
+        setActive(serverList[idx]);
+        sourceIdx.current = idx;
         loadSubs(lang);
         return true;
       }
@@ -98,59 +141,94 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
   const tryIframeSources = useCallback(async () => {
     setAiState({ state: "loading", message: "Mencoba sumber embed…" });
     const list = getSourcesForMedia(mediaType, tmdbId, { season, episode });
-    picker.setStatusCallback(setAiState);
-    const result = await picker.pickBestSource(list, setProgress);
-    if (result) {
-      validSources.current = result.all;
-      sourceIdx.current = 0;
-      setActive(result.best);
-      loadSubs(lang);
-      return true;
+    validSources.current = list;
+    // Hanya set availableSources jika belum ada sumber server
+    if (availableSources.length === 0) {
+      setAvailableSources(list);
+    }
+    sourceIdx.current = 0;
+
+    // Test sources sequentially without AI picker
+    for (let i = 0; i < list.length; i++) {
+      const src = list[i];
+      setProgress({ tested: i + 1, total: list.length });
+      setAiState({ state: "loading", message: `Mencoba ${src.name}…` });
+
+      const ok = await testSource(src);
+      if (ok) {
+        sourceIdx.current = i;
+        setActive(src);
+        loadSubs(lang);
+        return true;
+      }
     }
     return false;
-  }, [mediaType, tmdbId, season, episode, loadSubs, lang]);
+  }, [mediaType, tmdbId, season, episode, loadSubs, lang, availableSources.length]);
 
-  const tryNextSource = useCallback(() => {
-    if (retryTimer.current) return;
-    retryTimer.current = setTimeout(() => {
-      retryTimer.current = null;
-    }, 3000);
-
-    if (videoReadyTimer.current) clearTimeout(videoReadyTimer.current);
-    if (iframeLoadTimer.current) clearTimeout(iframeLoadTimer.current);
-    videoReadyRef.current = false;
-
+  const tryNextSource = useCallback(async () => {
+    sourceIdx.current += 1;
     const sources = validSources.current;
-    const nextIdx = sourceIdx.current + 1;
-    if (nextIdx < sources.length) {
-      sourceIdx.current = nextIdx;
-      const next = sources[nextIdx];
+    if (sourceIdx.current < sources.length) {
+      const next = sources[sourceIdx.current];
       setAiState({ state: "loading", message: `Mencoba sumber berikutnya: ${next.name}…` });
       setActive(next);
       loadSubs(lang);
-    } else {
-      setAiState({ 
-        state: "error", 
-        message: "Semua sumber streaming gagal. Film ini mungkin belum tersedia. Coba cari judul lain atau laporkan ke kami." 
+    } else if (sourceMode === "server") {
+      // Mode server: jangan pindah ke iframe, tampilkan error
+      setAiState({
+        state: "error",
+        message: "Tidak ada server lain yang tersedia untuk judul ini."
       });
+    } else {
+      // No more sources, try iframe sources
+      const iframeOk = await tryIframeSources();
+      if (!iframeOk) {
+        setAiState({
+          state: "error",
+          message: "Film ini belum tersedia di sumber streaming kami. Coba cari judul lain atau laporkan ke kami."
+        });
+      }
     }
-  }, [lang, loadSubs]);
+  }, [lang, loadSubs, tryIframeSources, sourceMode]);
 
   const runPicker = useCallback(async () => {
     if (pickerDone.current) return;
     pickerDone.current = true;
 
+    if (sourceMode === "server") {
+      const serverOk = await tryServerAggregator();
+      if (!serverOk) {
+        setAiState({
+          state: "error",
+          message: "Server tidak tersedia untuk judul ini. Coba pilih sumber lain."
+        });
+      }
+      return;
+    }
+
+    if (sourceMode === "iframe") {
+      const iframeOk = await tryIframeSources();
+      if (!iframeOk) {
+        setAiState({
+          state: "error",
+          message: "Semua sumber iframe gagal. Coba pilih sumber lain."
+        });
+      }
+      return;
+    }
+
+    // mode auto: server dulu, fallback ke iframe
     const serverOk = await tryServerAggregator();
     if (serverOk) return;
 
     const iframeOk = await tryIframeSources();
     if (!iframeOk) {
-      setAiState({ 
-        state: "error", 
-        message: "Film ini belum tersedia di sumber streaming kami. Coba cari judul lain atau laporkan ke kami." 
+      setAiState({
+        state: "error",
+        message: "Film ini belum tersedia di sumber streaming kami. Coba cari judul lain atau laporkan ke kami."
       });
     }
-  }, [tryServerAggregator, tryIframeSources]);
+  }, [tryServerAggregator, tryIframeSources, sourceMode]);
 
   useEffect(() => {
     if (tmdbId) runPicker();
@@ -219,19 +297,15 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
     }
   };
 
-  const srcBtn = {
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-    padding: "7px 12px",
-    borderRadius: "999px",
-    background: "rgba(10,10,15,0.82)",
-    border: "1px solid rgba(255,255,255,0.16)",
-    color: "#ece9e2",
-    fontSize: "0.74rem",
-    fontWeight: 600,
-    cursor: "pointer",
-    backdropFilter: "blur(6px)",
+  const selectSource = (idx) => {
+    const sources = availableSources.length ? availableSources : validSources.current;
+    if (idx < 0 || idx >= sources.length) return;
+    const next = sources[idx];
+    sourceIdx.current = idx;
+    try { localStorage.setItem(`sourceIdx_${tmdbId}_${mediaType}`, String(idx)); } catch {}
+    setAiState({ state: "loading", message: `Memuat ${next.name}…` });
+    setActive(next);
+    loadSubs(lang);
   };
 
   const banner =
@@ -281,14 +355,48 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
         >
           <Gear weight="bold" size={14} />
         </button>
-        <button 
-          type="button" 
-          onClick={toggleFullscreen} 
-          title={document.fullscreenElement ? "Keluar fullscreen" : "Fullscreen"} 
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          title={document.fullscreenElement ? "Keluar fullscreen" : "Fullscreen"}
           style={srcBtnBase}
         >
           {document.fullscreenElement ? <ArrowsInSimple weight="bold" size={14} /> : <ArrowsOutSimple weight="bold" size={14} />}
         </button>
+        {availableSources.length > 0 && (
+          <select
+            value={sourceMode}
+            onChange={(e) => setSourceMode(e.target.value)}
+            style={{
+              ...srcBtnBase,
+              background: "rgba(255,255,255,0.08)",
+              cursor: "pointer",
+              fontSize: "0.7rem",
+            }}
+            title="Pilih mode sumber"
+          >
+            <option value="auto">Auto</option>
+            <option value="server">Server</option>
+            <option value="iframe">Iframe</option>
+          </select>
+        )}
+        {availableSources.length > 0 && sourceMode !== "auto" && (
+          <select
+            value={sourceIdx.current}
+            onChange={(e) => selectSource(Number(e.target.value))}
+            style={{
+              ...srcBtnBase,
+              background: "rgba(255,255,255,0.08)",
+              cursor: "pointer",
+              fontSize: "0.7rem",
+            }}
+            title="Pilih sumber streaming"
+          >
+            {availableSources.map((s, i) => (
+              <option key={i} value={i}>{s.name}</option>
+            ))}
+          </select>
+        )}
       </div>
     </div>
   );
@@ -363,6 +471,8 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
             <FileArrowUp weight="bold" size={14} /> Upload File
           </button>
           <input
+            id="subtitle-file"
+            name="subtitle-file"
             ref={fileRef}
             type="file"
             accept=".srt,.vtt,text/vtt,application/x-subrip"
@@ -438,21 +548,16 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
               setVideoReady(false);
               setAiState({ state: "ok", message: "Memuat player…" });
 
-              videoReadyTimer.current = setTimeout(() => {
-                if (!videoReadyRef.current) {
-                  console.warn(`[EmbedPlayer] Video not playing after 5s, trying next source: ${active.url}`);
-                  tryNextSource();
-                }
-              }, 5000);
-
+              // Jangan auto-ganti source - banyak embed player tidak kirim postMessage 'play'/'ready'
+              // Biarkan user manual pilih source lain via dropdown jika tidak jalan
               iframeLoadTimer.current = setTimeout(() => {
-                setAiState({ state: "ok", message: "Siap diputar" });
-              }, 1000);
+                setAiState({ state: "ok", message: "Siap diputar. Jika tidak jalan, pilih server lain di dropdown." });
+              }, 1500);
             }}
             onError={() => {
               if (iframeLoadTimer.current) clearTimeout(iframeLoadTimer.current);
               if (videoReadyTimer.current) clearTimeout(videoReadyTimer.current);
-              tryNextSource();
+              setAiState({ state: "error", message: "Gagal memuat player. Coba pilih server lain." });
             }}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
           />

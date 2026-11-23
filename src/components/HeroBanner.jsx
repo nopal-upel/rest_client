@@ -1,12 +1,11 @@
-
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence, useScroll, useTransform } from "motion/react";
-import { backdropUrl, fetchTrailer } from "../api/tmdb";
+import { backdropUrl } from "../api/tmdb";
 import PlayerModal from "./PlayerModal";
-import TrailerCover from "./TrailerCover";
 import { Play, Info, Star } from "@phosphor-icons/react";
 import HeroSkeleton from "./HeroSkeleton";
+
 function useStreamPrewarm() {
   const timeoutRef = useRef(null);
   const prewarmedRef = useRef(new Set());
@@ -37,9 +36,9 @@ export default function HeroBanner({ movies, skeleton = false }) {
   const navigate = useNavigate();
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(null);
-  const [trailers, setTrailers] = useState({});
   const heroRef = useRef(null);
   const { prewarm, cancelPrewarm } = useStreamPrewarm();
+
   if (skeleton) {
     return <HeroSkeleton />;
   }
@@ -52,37 +51,22 @@ export default function HeroBanner({ movies, skeleton = false }) {
   const bgScale = useTransform(scrollYProgress, [0, 1], [1, 1.12]);
   const contentY = useTransform(scrollYProgress, [0, 1], ["0%", "60%"]);
   const contentOpacity = useTransform(scrollYProgress, [0, 0.7], [1, 0]);
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      const ids = movies.slice(0, 5).map((m) => m.id);
-      const results = await Promise.allSettled(ids.map((id) => fetchTrailer(id)));
-      if (!alive) return;
-      const map = {};
-      ids.forEach((id, i) => {
-        if (results[i].status === "fulfilled" && results[i].value) map[id] = results[i].value;
-      });
-      setTrailers(map);
-    })();
-    return () => { alive = false; };
-  }, [movies]);
 
   useEffect(() => {
-    if (movies.length < 2) return;
+    if (!movies || movies.length < 2) return;
     const t = setInterval(() => setIdx((i) => (i + 1) % movies.length), 8000);
     return () => clearInterval(t);
-  }, [movies.length]);
+  }, [movies?.length]);
 
-  const m = movies[idx];
+  const m = movies?.[idx];
   if (!m) return null;
 
   const backdrop = backdropUrl(m.backdrop_path) || backdropUrl(m.poster_path);
-  const trailer = trailers[m.id];
 
   return (
     <div
       ref={heroRef}
-      style={{ position: "relative", minHeight: "100dvh", overflow: "hidden" }}
+      style={{ position: "relative", minHeight: "100dvh", overflow: "hidden", backgroundColor: "#0a0a0f" }}
     >
       <AnimatePresence mode="wait">
         <motion.div
@@ -93,37 +77,29 @@ export default function HeroBanner({ movies, skeleton = false }) {
           transition={{ duration: 0.9 }}
           style={{ position: "absolute", inset: 0 }}
         >
-          {}
           <motion.div
             className="hero-parallax"
             style={{ position: "absolute", inset: "-6% 0", y: bgY, scale: bgScale }}
           >
-            {trailer ? (
-              <TrailerCover src={trailer} title={m.title} />
-            ) : (
-              <img
-                src={backdrop}
-                alt={m.title}
-                style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "top" }}
-              />
-            )}
+            <img
+              src={backdrop}
+              alt={m.title}
+              style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "top" }}
+            />
           </motion.div>
-          {}
           <div
             style={{
               position: "absolute",
               inset: 0,
               background:
-                "linear-gradient(180deg, rgba(10,10,15,0.5) 0%, rgba(10,10,15,0.15) 40%, rgba(10,10,15,0.85) 75%, #0a0a0f 100%)",
+                "linear-gradient(180deg, rgba(10,10,15,0.4) 0%, rgba(10,10,15,0.2) 40%, rgba(10,10,15,0.85) 75%, #0a0a0f 100%)",
+              zIndex: 1,
             }}
           />
-          <div className="hero-vignette-cinema" style={{ position: "absolute", inset: 0 }} />
-          {}
-          <div className="hero-grain" aria-hidden="true" style={{ position: "absolute", inset: 0 }} />
+          <div className="hero-vignette-cinema" style={{ position: "absolute", inset: 0, zIndex: 1 }} />
         </motion.div>
       </AnimatePresence>
 
-      {}
       <motion.div
         key={`content-${m.id}`}
         initial={{ opacity: 0, y: 30 }}
@@ -146,7 +122,6 @@ export default function HeroBanner({ movies, skeleton = false }) {
         <div style={{ maxWidth: "560px", marginLeft: 0 }}>
           <h1
             className="typography-display"
-            data-hero-split={m.title}
             style={{
               color: "#FAF7F0",
               marginBottom: "14px",
@@ -187,7 +162,7 @@ export default function HeroBanner({ movies, skeleton = false }) {
                 textShadow: "0 1px 8px rgba(0,0,0,0.7)",
               }}
             >
-              {m.overview.split(' ').slice(0, 20).join(' ')}{m.overview.split(' ').length > 20 ? '…' : ''}
+              {m.overview}
             </p>
           )}
 
@@ -199,7 +174,7 @@ export default function HeroBanner({ movies, skeleton = false }) {
               onMouseEnter={() => prewarm(m.id, m.imdb_id, m.title, m.year, "movie")}
               onMouseLeave={cancelPrewarm}
               className="play-btn"
-              style={{ display: "flex", alignItems: "center", gap: "8px" }}
+              style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}
             >
               <Play weight="bold" size={18} color="#f2d38a" />
               <span>Putar</span>
@@ -209,7 +184,7 @@ export default function HeroBanner({ movies, skeleton = false }) {
               whileTap={{ scale: 0.94 }}
               onClick={() => navigate(`/movie/${m.id}`)}
               className="btn-glass"
-              style={{ display: "flex", alignItems: "center", gap: "8px" }}
+              style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer" }}
             >
               <Info weight="bold" size={18} color="#f2d38a" />
               <span>Info Lainnya</span>
@@ -218,7 +193,6 @@ export default function HeroBanner({ movies, skeleton = false }) {
         </div>
       </motion.div>
 
-      {}
       {movies.length > 1 && (
         <div
           style={{
@@ -249,7 +223,6 @@ export default function HeroBanner({ movies, skeleton = false }) {
         </div>
       )}
 
-      {}
       {playing && <PlayerModal movie={playing} onClose={() => setPlaying(null)} />}
     </div>
   );

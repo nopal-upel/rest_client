@@ -65,7 +65,8 @@ class AISubtitleService {
         ...(mediaType === "tv" ? { season: String(options.season ?? 1), episode: String(options.episode ?? 1) } : {}),
       });
       const r = await fetch(`https://api.opensubtitles.com/api/v1/subtitles?${search}`, {
-        headers: { "Api-Key": key, "User-Agent": "PlixPlayer" },
+        headers: { "Api-Key": key, "User-Agent": "PlixPlayer", "Accept": "application/json" },
+        redirect: "follow",
       });
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json();
@@ -73,8 +74,9 @@ class AISubtitleService {
       if (!file) throw new Error("subtitle tidak ditemukan");
       const dl = await fetch("https://api.opensubtitles.com/api/v1/download", {
         method: "POST",
-        headers: { "Api-Key": key, "User-Agent": "PlixPlayer", "Content-Type": "application/json" },
+        headers: { "Api-Key": key, "User-Agent": "PlixPlayer", "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify({ file_id: file.file_id, sub_format: "srt" }),
+        redirect: "follow",
       });
       if (!dl.ok) throw new Error(`download HTTP ${dl.status}`);
       const blob = await dl.blob();

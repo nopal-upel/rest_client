@@ -57,20 +57,20 @@ export default async function handler(req, res) {
   }
 
   if (!data) {
-      // Fallback: fetch from TMDB directly
-      const apiKey = process.env.TMDB_API_KEY || process.env.VITE_TMDB_API_KEY;
-      const url = `https://api.themoviedb.org/3/${type}/${id}?api_key=${encodeURIComponent(apiKey)}&language=id-ID&append_to_response=credits,videos,similar,external_ids`;
-      const r = await fetch(url);
-      if (!r.ok) throw new Error(`TMDB ${r.status}`);
-      data = await r.json();
-      data._type = type;
-      data._tmdbId = Number(id);
-    }
-
-    cacheSet(cacheKey, data);
-    res.setHeader("X-Cache", "MISS");
-    res.json(data);
-  } catch (err) {
-    res.status(502).json({ error: `Aggregator gagal: ${err.message}` });
+    // Fallback: fetch from TMDB directly
+    const apiKey = process.env.TMDB_API_KEY || process.env.VITE_TMDB_API_KEY;
+    const url = `https://api.themoviedb.org/3/${type}/${id}?api_key=${encodeURIComponent(apiKey)}&language=id-ID&append_to_response=credits,videos,similar,external_ids`;
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`TMDB ${r.status}`);
+    data = await r.json();
+    data._type = type;
+    data._tmdbId = Number(id);
   }
+
+  cacheSet(cacheKey, data);
+  res.setHeader("X-Cache", "MISS");
+  res.json(data);
+} catch (err) {
+  res.status(502).json({ error: `Aggregator gagal: ${err.message}` });
+}
 }

@@ -1,12 +1,25 @@
 import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter } from "react-router-dom";
+import { HashRouter } from "react-router-dom";
 import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
 import SplashScreen from "./components/SplashScreen";
 import { initCinema, destroyCinema } from "./lib/cinema";
 import "./index.css";
-if (import.meta.env.PROD && "serviceWorker" in navigator) {
+
+// ── OVERRIDE FETCH UNTUK ELECTRON ──
+// Jika berjalan di Electron (protokol file:), belokkan semua fetch /api/ ke port backend Express (3000)
+if (typeof window !== "undefined" && window.location.protocol === "file:") {
+  const originalFetch = window.fetch;
+  window.fetch = async function (resource, init) {
+    if (typeof resource === "string" && resource.startsWith("/api/")) {
+      resource = `http://localhost:3000${resource}`;
+    }
+    return originalFetch(resource, init);
+  };
+}
+
+if (import.meta.env.PROD && "serviceWorker" in navigator && window.location.protocol !== "file:") {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js").catch((err) => console.error("SW register:", err));
   });
@@ -34,13 +47,13 @@ export function Root() {
   return (
     <React.StrictMode>
       <ErrorBoundary>
-        <BrowserRouter>
+        <HashRouter>
           {showSplash && <SplashScreen onDone={() => {
             try { sessionStorage.setItem("plix:splash:seen", "1"); } catch { }
             setShowSplash(false);
           }} />}
           <App />
-        </BrowserRouter>
+        </HashRouter>
       </ErrorBoundary>
     </React.StrictMode>
   );

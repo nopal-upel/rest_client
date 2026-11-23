@@ -1,6 +1,6 @@
 
-const TIMEOUT_MS = 8000;
-const BATCH = 4;
+const TIMEOUT_MS = 4000;
+const BATCH = 6;
 
 class AIStreamPicker {
   constructor() {
@@ -75,19 +75,28 @@ class AIStreamPicker {
     let tested = 0;
     const results = [];
     const latencies = new Map();
+    let bestSoFar = null;
 
     for (let i = 0; i < total; i += BATCH) {
       const batch = sources.slice(i, i + BATCH);
-      this.#emit({ state: "testing", message: `Menguji ${Math.min(i + BATCH, total)}/${total} sumber…` });
+      this.#emit({ state: "testing", message: `Mencari sumber terbaik…` });
 
       const scored = await Promise.all(batch.map((s) => this.#scoreSource(s, latencies)));
       tested += scored.length;
       results.push(...scored);
       onProgress?.({ tested, total, current: scored.map((s) => s.name).join(", ") });
+
+      const batchValid = scored.filter((r) => r.score >= 0).sort((a, b) => b.score - a.score);
+      if (batchValid.length > 0) {
+        if (!bestSoFar || batchValid[0].score > bestSoFar.score) {
+          bestSoFar = batchValid[0];
+        }
+        if (bestSoFar.score >= 90) break;
+      }
     }
 
     const valid = results.filter((r) => r.score >= 0).sort((a, b) => b.score - a.score);
-    const best = valid[0];
+    const best = bestSoFar || valid[0];
     if (!best) {
       this.#emit({ state: "error", message: "Semua sumber tidak merespons." });
       return null;
