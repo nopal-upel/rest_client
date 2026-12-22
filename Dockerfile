@@ -8,6 +8,8 @@ WORKDIR /app
 RUN rustup target add wasm32-unknown-unknown \
     && cargo install wasm-bindgen-cli --version 0.2.130 --locked
 COPY Cargo.toml Cargo.lock ./
+COPY cloudflare/Cargo.toml ./cloudflare/
+COPY cloudflare/src ./cloudflare/src
 COPY plix-server ./plix-server
 COPY plix-web ./plix-web
 COPY src-tauri ./src-tauri

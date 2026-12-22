@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["plix-server", "plix-web", "src-tauri", "xtask"]
-default-members = ["plix-server", "plix-web", "xtask"]
+members = ["cloudflare", "plix-server", "plix-web", "src-tauri", "xtask"]
+default-members = ["cloudflare", "plix-server", "plix-web", "xtask"]
 
 [profile.dev]
 debug = 0

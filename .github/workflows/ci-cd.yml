@@ -38,7 +38,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: npm install -g pnpm@10 && pnpm install --frozen-lockfile --ignore-scripts
       - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
-      - run: cargo run -p xtask --locked
+      - run: bash scripts/build-cloudflare.sh
+      - run: node --test cloudflare/api.test.js
       - run: npm run lint
       - run: cargo test --locked
       - name: Check native desktop
@@ -107,11 +108,18 @@ jobs:
     needs: build-docker
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event.inputs.deploy == 'true'
     environment: production
+    env:
+      HAS_SSH_HOST: ${{ secrets.DEPLOY_HOST != '' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Skip optional SSH deployment for Cloudflare-only installations
+        if: env.HAS_SSH_HOST != 'true' && github.event_name == 'push'
+        run: echo "DEPLOY_HOST is unset. Workers Builds handles Cloudflare deployment separately."
+
       - name: Deploy via SSH
+        if: env.HAS_SSH_HOST == 'true' || github.event_name == 'workflow_dispatch'
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.DEPLOY_HOST }}

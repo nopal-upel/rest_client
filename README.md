@@ -69,14 +69,35 @@ ai-tester/venv/bin/python ai-tester/test_web.py
 
 `docker compose up --build -d` menjalankan Axum, MongoDB, dan Redis. Atur `MONGO_ROOT_PASSWORD` dan `REDIS_PASSWORD` ke nilai berbeda yang aman untuk URL. Untuk volume lama gunakan kredensial yang sesuai. Gunakan profil `--profile tls` setelah menyiapkan sertifikat dan nama domain di nginx.conf. Untuk deployment tanpa container, gunakan satu proses Axum dengan struktur direktori di atas.
 
-### Cloudflare Workers
+### Cloudflare Workers Free
 
-Worker menyajikan aset dari `dist/` dan meneruskan `/api`, `/api/*` serta `/health` ke server Axum. Jalankan `plix-server` di host yang mendukung proses Rust atau Docker. Dockerfile proyek memakai port 3000. Sediakan `AUTH_SECRET` (minimal 32 karakter) dan `TMDB_API_KEY` di server. Pastikan `https://domain-backend/api/health` mengembalikan JSON sebelum menghubungkan Worker.
+Worker `rest-client` melayani frontend dari `dist/` dan API pada domain yang sama. Modul Rust `plix-worker` menangani rute, validasi parameter, dan daftar embed. JavaScript menjalankan permintaan HTTP, Cache API, dan akses D1. Tidak perlu `API_ORIGIN`, Docker, atau server SSH untuk versi ini.
 
-Di Workers Builds gunakan root repositori, build command `bash scripts/build-cloudflare.sh`, dan deploy command `npx wrangler@4 deploy`. Skrip menyiapkan target Rust dan wasm-bindgen jika belum ada. Jangan gunakan direktori root sebagai direktori aset.
+1. Di pengaturan Worker, tambahkan **Secret** bernama `TMDB_API_KEY` berisi API key TMDB v3. Tambahkan `OPENSUBTITLES_API_KEY` jika memakai pencarian subtitle. Jangan letakkan secret dalam Git, `dist/`, atau variabel build frontend.
+2. Hubungkan Workers Builds ke cabang `main` dengan root repositori, **Build command** `bash scripts/build-cloudflare.sh` dan **Deploy command** `npx wrangler@4 deploy`. Hapus argumen lama seperti `--assets .`. Build menghasilkan frontend di `dist/` dan modul API di `cloudflare/generated/`. Keduanya diabaikan Git.
+3. Setelah deploy, buka `/api/health`. Pastikan `runtime` bernilai `workers-wasm` dan `tmdb` bernilai `configured`. Itu hanya memeriksa keberadaan kunci. Verifikasi akses dengan `/api/tm/trending/movie/week?page=1` dan pastikan JSON berisi `results`.
+4. Jika pengaturan deploy SSH lama tidak digunakan, biarkan `DEPLOY_HOST` kosong. GitHub Actions tetap membangun Docker image dan melewati langkah SSH otomatis saat host kosong. Deploy Worker dilakukan oleh Workers Builds.
 
-Di pengaturan Worker `rest-client`, simpan `API_ORIGIN` sebagai **Secret** dengan nilai seperti `https://api.example.org` (ganti dengan origin HTTPS Axum, tanpa path dan berbeda dari domain Worker). Tanpa origin yang valid API akan merespons 503. Jika memakai workflow SSH GitHub Actions, isi juga `DEPLOY_HOST`, `DEPLOY_USER`, dan `DEPLOY_SSH_KEY` untuk server yang sudah disiapkan di `/opt/plix`.
+Untuk uji lokal, taruh secret di `.dev.vars` yang diabaikan Git. Jalankan dari root proyek.
 
-Untuk pengujian lokal, jalankan build di atas lalu `npx wrangler@4 dev`. Gunakan `.dev.vars` untuk `API_ORIGIN` lokal. Periksa `/style.css`, `/plix_bg.wasm`, dan `/api/health` setelah deploy. Dua aset pertama harus berstatus 200 dan endpoint terakhir harus menyajikan JSON dari Axum.
+```sh
+bash scripts/build-cloudflare.sh
+node --test cloudflare/api.test.js
+npx wrangler@4 deploy --dry-run
+npx wrangler@4 dev --local
+```
+
+**Cakupan Free** mencakup katalog, pencarian, detail TMDB, embed HTTPS yang aktif di `server/providers.json`, subtitle opsional, dan terjemahan. Katalog publik disimpan di Cache API selama lima menit kecuali pencarian. Pemutar bergantung pada ketersediaan penyedia embed. Versi ini tidak menjalankan adapter HLS native, prewarm server, login/admin, pengayaan MDL/Naver, sinkronisasi cron, MongoDB, atau Redis. Untuk fitur native gunakan Axum. Pantau [kuota Workers](https://developers.cloudflare.com/workers/platform/limits/) setelah deploy.
+
+**D1 opsional** menyimpan laporan film dan event. Tanpa binding, API mengembalikan `persisted: false`. Untuk mengaktifkan, buat database `plix`, lalu tambahkan blok berikut ke `wrangler.toml` dengan UUID database yang sebenarnya.
+
+```toml
+[[d1_databases]]
+binding = "DB"
+database_name = "plix"
+database_id = "<UUID>"
+```
+
+Jalankan `npx wrangler@4 d1 execute plix --remote --file=cloudflare/schema.sql` sebelum deploy dengan binding tersebut. Event lebih dari 30 hari dihapus saat event baru masuk.
 
 Lihat [arsitektur](docs/ARCHITECTURE.md) dan [lisensi MIT](LICENSE).
