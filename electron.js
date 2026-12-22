@@ -3,14 +3,15 @@ import { app, BrowserWindow, ipcMain, shell, session } from "electron";
 import path from "path";
 import { fileURLToPath } from "url";
 
-// Langsung import file server Express kamu di sini!
-import "./server.js";
+// The desktop app owns its local Express server; no separate terminal process
+// is required when users open the packaged app.
+import { serverReady } from "./server.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let mainWindow = null;
 
-function createWindow() {
+async function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
@@ -25,12 +26,16 @@ function createWindow() {
     },
   });
 
-  // Load the built web app
-  const distPath = path.join(__dirname, "dist", "index.html");
-  mainWindow.loadFile(distPath);
+  // Serve the built app from Express rather than loadFile(). The latter uses a
+  // file:// origin, which third-party embedded players commonly reject.
+  await serverReady;
+  await mainWindow.loadURL("http://127.0.0.1:3000");
 
-  // Buka DevTools otomatis
-  mainWindow.webContents.openDevTools();
+  // DevTools consumes substantial CPU/GPU resources. Open it only for an
+  // explicit development session.
+  if (process.env.ELECTRON_DEV === "1") {
+    mainWindow.webContents.openDevTools();
+  }
 
   mainWindow.on("closed", () => {
     mainWindow = null;
@@ -79,7 +84,12 @@ app.whenReady().then(async () => {
   });
 
   // Karena server.js otomatis menyala saat di-import, kita tinggal buka window secara instan!
-  createWindow();
+  try {
+    await createWindow();
+  } catch (err) {
+    console.error("Tidak dapat memulai server lokal Plix:", err);
+    app.quit();
+  }
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

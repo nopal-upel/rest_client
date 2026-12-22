@@ -4,6 +4,7 @@ import axios from "axios";
 import * as cheerio from "cheerio";
 import { Media } from "../models/Media.js";
 import { isDbReady } from "../db.js";
+import { default as logger } from "../logger.js";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_KEY = process.env.TMDB_API_KEY;
@@ -65,7 +66,7 @@ export async function fetchMDLData(originalTitle, year) {
       }
     });
     if (!results.length) {
-      console.warn(`[MDL] no search result for "${originalTitle}"`);
+      logger.warn(`[MDL] no search result for "${originalTitle}"`);
       return null;
     }
     const norm = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -107,7 +108,7 @@ export async function fetchMDLData(originalTitle, year) {
       mydramalist_url: `${MDL_BASE}${pick.href}`,
     };
   } catch (err) {
-    console.warn(`[MDL] scrape failed for ${originalTitle} (${year}): ${err.message}`);
+    logger.warn(`[MDL] scrape failed for ${originalTitle} (${year}): ${err.message}`);
     return null;
   }
 }
@@ -161,10 +162,10 @@ export async function fetchNaverData(originalTitle) {
         link: it.link,
       }));
     } catch (err) {
-      console.warn(`[Naver] fetch failed (fallback Google News) for ${originalTitle}: ${err.message}`);
+      logger.warn(`[Naver] fetch failed (fallback Google News) for ${originalTitle}: ${err.message}`);
     }
   } else {
-    console.warn(`[Naver] keys kosong — pakai Google News RSS untuk ${originalTitle}`);
+    logger.warn(`[Naver] keys kosong — pakai Google News RSS untuk ${originalTitle}`);
   }
   // Fallback: Google News RSS Korea (gratis, tanpa key)
   try {
@@ -174,7 +175,7 @@ export async function fetchNaverData(originalTitle) {
     );
     return parseGoogleNews(res.data).slice(0, 3);
   } catch (err) {
-    console.warn(`[News] Google News fetch failed for ${originalTitle}: ${err.message}`);
+    logger.warn(`[News] Google News fetch failed for ${originalTitle}: ${err.message}`);
     return null;
   }
 }

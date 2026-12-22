@@ -51,11 +51,6 @@ class AISubtitleService {
   
   async loadSubtitles(tmdbId, lang = "id", mediaType = "movie", options = {}) {
     this.reset();
-    const key = import.meta.env.VITE_OPENSUBTITLES_API_KEY;
-    if (!key) {
-      this.#status("gagal", "API key OpenSubtitles belum diset");
-      return null;
-    }
     try {
       this.#status("memuat", `Mencari subtitle ${lang}…`);
       const search = new URLSearchParams({
@@ -64,24 +59,13 @@ class AISubtitleService {
         type: mediaType,
         ...(mediaType === "tv" ? { season: String(options.season ?? 1), episode: String(options.episode ?? 1) } : {}),
       });
-      const r = await fetch(`https://api.opensubtitles.com/api/v1/subtitles?${search}`, {
-        headers: { "Api-Key": key, "User-Agent": "PlixPlayer", "Accept": "application/json" },
-        redirect: "follow",
-      });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const j = await r.json();
-      const file = j.data?.[0]?.files?.find((f) => f.file_id);
-      if (!file) throw new Error("subtitle tidak ditemukan");
-      const dl = await fetch("https://api.opensubtitles.com/api/v1/download", {
-        method: "POST",
-        headers: { "Api-Key": key, "User-Agent": "PlixPlayer", "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify({ file_id: file.file_id, sub_format: "srt" }),
-        redirect: "follow",
-      });
-      if (!dl.ok) throw new Error(`download HTTP ${dl.status}`);
-      const blob = await dl.blob();
-      const text = await blob.text();
-      const cues = /\.vtt$/i.test(file.file_name || "") ? parseVTT(text) : parseSRT(text);
+      const r = await fetch(`/api/subtitles?${search}`);
+      if (!r.ok) {
+        const error = await r.json().catch(() => null);
+        throw new Error(error?.error || `HTTP ${r.status}`);
+      }
+      const text = await r.text();
+      const cues = /^WEBVTT/m.test(text) ? parseVTT(text) : parseSRT(text);
       this.cues = cues;
       this.lang = lang;
       this.#status("berhasil", `${cues.length} cue dimuat (${lang})`);

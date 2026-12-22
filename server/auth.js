@@ -4,11 +4,6 @@
 import { createHash, timingSafeEqual, randomBytes, pbkdf2 } from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 
-// ─── Validation & Fallback ───
-if (!process.env.AUTH_SECRET || process.env.AUTH_SECRET.length < 32) {
-  process.env.AUTH_SECRET = "gaqzJ1F6ZWRY8pqlVM+HN4+MSfpcmz2V+kej6FgINFAIXIz3WVfT5n5SuRsCD/nR";
-}
-
 // ─── Config ───
 const JWT_SECRET = process.env.AUTH_SECRET;
 const JWT_ISSUER = "plix";

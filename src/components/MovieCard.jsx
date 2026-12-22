@@ -6,7 +6,6 @@ import { Star } from "@phosphor-icons/react";
 import MovieCardSkeleton from "./MovieCardSkeleton";
 
 const gsap = window.gsap;
-const TILT_SCRIPT = "https://cdn.jsdelivr.net/npm/vanilla-tilt@1.8.1/dist/vanilla-tilt.min.js";
 const REDUCE = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const GENRE_MAP = {
   28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy",
@@ -16,49 +15,6 @@ const GENRE_MAP = {
   10752: "War", 37: "Western", 10759: "Action", 10762: "Kids",
   10765: "Sci-Fi", 10768: "War", 10770: "TV Movie",
 };
-const tiltIO = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(
-  (entries) => {
-    for (const e of entries) {
-      const el = e.target;
-      if (e.isIntersecting && !document.hidden) {
-        if (!el.vanillaTilt && typeof window.VanillaTilt !== "undefined") {
-          window.VanillaTilt.init(el, {
-            max: 8, speed: 400, glare: true, "max-glare": 0.18,
-            scale: 1, gyroscope: false,
-          });
-        }
-      } else if (el.vanillaTilt) {
-        el.vanillaTilt.destroy();
-      }
-    }
-  },
-  { rootMargin: "200px" }
-) : null;
-
-function useVanillaTilt(ref, enabled) {
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || !enabled || !tiltIO) return;
-    const init = () => {
-      if (!ref.current || typeof window.VanillaTilt === "undefined" || el.vanillaTilt) return;
-      window.VanillaTilt.init(ref.current, {
-        max: 8, speed: 400, glare: true, "max-glare": 0.18,
-        scale: 1, gyroscope: false,
-      });
-    };
-    if (typeof window.VanillaTilt !== "undefined") {
-      tiltIO.observe(el);
-      return () => { tiltIO.unobserve(el); if (el.vanillaTilt) el.vanillaTilt.destroy(); };
-    }
-    const s = document.createElement("script");
-    s.src = TILT_SCRIPT;
-    s.async = true;
-    s.onload = () => { tiltIO.observe(el); init(); };
-    document.head.appendChild(s);
-    return () => { s.remove(); tiltIO.unobserve(el); if (el.vanillaTilt) el.vanillaTilt.destroy(); };
-  }, [ref, enabled]);
-}
-
 function MovieCard({ movie, kind = "movie", onPrewarm, onCancelPrewarm, skeleton = false }) {
   const wrapRef = useRef(null);
   const cardRef = useRef(null);
@@ -68,7 +24,6 @@ function MovieCard({ movie, kind = "movie", onPrewarm, onCancelPrewarm, skeleton
   const prewarm = onPrewarm || (() => {});
   const cancelPrewarm = onCancelPrewarm || (() => {});
 
-  useVanillaTilt(cardRef, true);
   useEffect(() => {
     if (REDUCE || !gsap || skeleton) return;
     const card = cardRef.current;

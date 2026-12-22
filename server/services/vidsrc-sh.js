@@ -8,7 +8,9 @@
 //   4. stream API with api_token → encrypted stream_urls + vs.wasm_url
 //   5. WASM decrypt → m3u8 URLs
 
-const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
+import { default as logger } from "../logger.js";
+
+const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15.7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 
 // In-memory WASM cache (30 min TTL) — one module per w (window id)
 const wasmCache = new Map();
@@ -77,18 +79,27 @@ async function fetchVidsrcSh({ type, tmdb, season, episode }) {
   if (type === 'tv' && season && episode) {
     vsSrcUrl += `&s=${season}&e=${episode}`;
   }
+  logger.debug(`[vidsrc-sh] Fetching vs_src.php`, { url: vsSrcUrl });
   const j1 = await fetchJson(vsSrcUrl);
-  if (!j1 || !j1.src) return null;
+  if (!j1 || !j1.src) {
+    logger.warn(`[vidsrc-sh] vs_src.php failed or no src`, { url: vsSrcUrl, response: j1 });
+    return null;
+  }
   const embedUrl = j1.src;
 
   // 2. embed page → window.CFG
+  logger.debug(`[vidsrc-sh] Fetching embed page`, { embedUrl });
   const embedHtml = await fetchText(embedUrl, { referer: `https://vidsrc.sh/embed/${type}/${tmdb}` });
   const cfgMatch = embedHtml.match(/window\.CFG\s*=\s*(\{[\s\S]*?\});/);
-  if (!cfgMatch) return null;
+  if (!cfgMatch) {
+    logger.warn(`[vidsrc-sh] No window.CFG found in embed page`, { embedUrl });
+    return null;
+  }
   const CFG = JSON.parse(cfgMatch[1]);
 
   // TV index pages have no playerUrl — return embed URL for iframe playback
   if (!CFG.playerUrl || CFG.tvIndex) {
+    logger.debug(`[vidsrc-sh] TV index or no playerUrl, returning embed URL`, { embedUrl });
     return {
       urls: [embedUrl],
       fileName: '',
@@ -101,13 +112,25 @@ async function fetchVidsrcSh({ type, tmdb, season, episode }) {
 
   // 3. player page → window.CONFIG
   const playerUrl = new URL(CFG.playerUrl, new URL(embedUrl).origin).href;
+  logger.debug(`[vidsrc-sh] Fetching player page`, { playerUrl });
   const playerHtml = await fetchText(playerUrl, { referer: embedUrl });
   const configMatch = playerHtml.match(/window\.CONFIG\s*=\s*(\{[\s\S]*?\});/);
-  if (!configMatch) return null;
+  if (!configMatch) {
+    logger.warn(`[vidsrc-sh] No window.CONFIG found in player page`, { playerUrl });
+    return {
+      urls: [embedUrl],
+      fileName: '',
+      imdbId: '',
+      provider: 'vidsrc-sh',
+      embedUrl,
+      qualityHint: 'HD',
+    };
+  }
   const CONFIG = JSON.parse(configMatch[1]);
 
   // TV pages may not have api — return embed URL for iframe fallback
   if (!CONFIG.api) {
+    logger.debug(`[vidsrc-sh] No API in CONFIG, returning embed URL`, { playerUrl });
     return {
       urls: [embedUrl],
       fileName: '',
@@ -120,8 +143,12 @@ async function fetchVidsrcSh({ type, tmdb, season, episode }) {
 
   // 4. stream API with token
   const streamApi = CONFIG.api + "&api_token=" + encodeURIComponent(CONFIG.apiToken);
+  logger.debug(`[vidsrc-sh] Fetching stream API`, { streamApi });
   const j4 = await fetchJson(streamApi, { referer: playerUrl });
-  if (j4.status_code !== "200" || !j4.data) return null;
+  if (j4.status_code !== "200" || !j4.data) {
+    logger.warn(`[vidsrc-sh] Stream API failed`, { status: j4.status_code, data: j4.data });
+    return null;
+  }
 
   let streamUrls = j4.data.stream_urls;
   const title = j4.data.title || "";
@@ -129,17 +156,21 @@ async function fetchVidsrcSh({ type, tmdb, season, episode }) {
 
   // 5. WASM decrypt if needed
   if (Array.isArray(streamUrls)) {
+    logger.debug(`[vidsrc-sh] Got stream URLs directly`, { count: streamUrls.length });
     return { urls: streamUrls, title, imdbId, provider: "vidsrc-sh", embedUrl, qualityHint: "HD" };
   }
 
   if (typeof streamUrls === "string" && j4.vs) {
+    logger.debug(`[vidsrc-sh] Decrypting stream URLs via WASM`, { wasmUrl: j4.vs.wasm_url });
     const wasmModule = await getWasmModule(j4.vs.wasm_url);
     const urls = await decryptStreamUrls(streamUrls, j4.vs, wasmModule);
-    if (urls.length === 0) return null;
+    if (urls.length === 0) {
+      logger.warn(`[vidsrc-sh] WASM decryption returned no URLs`);
+      return null;
+    }
     return { urls, title, imdbId, provider: "vidsrc-sh", embedUrl, qualityHint: "HD" };
   }
 
+  logger.warn(`[vidsrc-sh] Unexpected stream_urls format`, { type: typeof streamUrls });
   return null;
-}
-
 export { fetchVidsrcSh };

@@ -380,7 +380,7 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
             <option value="iframe">Iframe</option>
           </select>
         )}
-        {availableSources.length > 0 && sourceMode !== "auto" && (
+        {availableSources.length > 1 && (
           <select
             value={sourceIdx.current}
             onChange={(e) => selectSource(Number(e.target.value))}
@@ -396,6 +396,16 @@ export default function EmbedPlayer({ tmdbId, imdbId, mediaType = "movie", seaso
               <option key={i} value={i}>{s.name}</option>
             ))}
           </select>
+        )}
+        {availableSources.length > 1 && (
+          <button
+            type="button"
+            onClick={tryNextSource}
+            title="Coba sumber streaming berikutnya"
+            style={srcBtnBase}
+          >
+            Server lain
+          </button>
         )}
       </div>
     </div>

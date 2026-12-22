@@ -2,6 +2,7 @@
 // Throttled: 7s jeda antar judul agar MDL/Naver tidak kena rate-limit.
 import cron from "node-cron";
 import { getAggregatedMedia } from "../services/aggregator.js";
+import { default as logger } from "../logger.js";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 const TMDB_KEY = process.env.TMDB_API_KEY;
@@ -13,14 +14,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Ambil daftar trending TV dari TMDB, filter HANYA KR
 async function fetchTrendingKorean() {
   if (!TMDB_KEY) {
-    console.warn('[CRON] TMDB_API_KEY tidak diset — melewati fetch trending.');
+    logger.warn('[CRON] TMDB_API_KEY tidak diset — melewati fetch trending.');
     return [];
   }
   const url = `${TMDB_BASE}/trending/tv/week?api_key=${TMDB_KEY}&language=id-ID`;
   try {
     const res = await fetch(url);
     if (!res.ok) {
-      console.warn(`[CRON] TMDB trending fetch non-ok: ${res.status}`);
+      logger.warn(`[CRON] TMDB trending fetch non-ok: ${res.status}`);
       return [];
     }
     const data = await res.json();
@@ -28,14 +29,14 @@ async function fetchTrendingKorean() {
       .filter((t) => (t.origin_country || []).includes("KR"))
       .slice(0, LIMIT);
   } catch (err) {
-    console.error('[CRON] Gagal fetch trending dari TMDB:', err && (err.stack || err.message || err));
+    logger.error('[CRON] Gagal fetch trending dari TMDB:', { error: err && (err.stack || err.message || err) });
     return [];
   }
 }
 
 // Loop berurutan (for...of + await) — JANGAN Promise.all (rate-limit MDL)
 export async function syncTrendingDrakor({ limit = LIMIT, silent = false } = {}) {
-  const log = silent ? () => {} : console.log;
+  const log = silent ? () => {} : (msg) => logger.info(msg);
   log("[CRON] Memulai sinkronisasi drakor...");
   const shows = await fetchTrendingKorean();
   log(`[CRON] ${shows.length} drakor trending ditemukan (KR).`);
@@ -57,8 +58,8 @@ export async function syncTrendingDrakor({ limit = LIMIT, silent = false } = {})
 // Jadwal: setiap hari 02:00 pagi
 export function startCron() {
   cron.schedule("0 2 * * *", () => {
-    console.log("[CRON] Jadwal 02:00 — mulai sinkronisasi...");
-    syncTrendingDrakor().catch((err) => console.error("[CRON] Gagal:", err.message));
+    logger.info("[CRON] Jadwal 02:00 — mulai sinkronisasi...");
+    syncTrendingDrakor().catch((err) => logger.error("[CRON] Gagal:", { error: err.message }));
   });
-  console.log("[CRON] Terjadwal: setiap hari 02:00 (0 2 * * *)");
+  logger.info("[CRON] Terjadwal: setiap hari 02:00 (0 2 * * *)");
 }

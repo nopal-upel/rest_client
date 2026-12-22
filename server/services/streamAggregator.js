@@ -1,6 +1,8 @@
 // server/services/streamAggregator.js — Multi-source stream aggregator with AI selection
 // Providers: vidsrcme, vidsrc.xyz, embed.su, 2embed, etc.
 
+import { default as logger } from "../logger.js";
+
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36";
 
 // Lazy import browserRenderer (puppeteer-core) — only loaded when a browser-render provider is used
@@ -10,12 +12,12 @@ async function getBrowserRenderer() {
   try {
     browserRenderer = await import('./browserRenderer.js');
     if (!browserRenderer.isAvailable()) {
-      console.warn('[streamAggregator] puppeteer-core not available, browser-render providers disabled');
+      logger.warn('[streamAggregator] puppeteer-core not available, browser-render providers disabled');
       return null;
     }
     return browserRenderer;
   } catch (err) {
-    console.warn('[streamAggregator] Failed to load browserRenderer:', err.message);
+    logger.warn('[streamAggregator] Failed to load browserRenderer:', { error: err.message });
     return null;
   }
 }
@@ -219,7 +221,7 @@ export async function loadProviders() {
         return makeEmbedProvider(p);
       });
   } catch (err) {
-    console.error('[streamAggregator] Failed to load providers.json, falling back to empty:', err.message);
+    logger.error('[streamAggregator] Failed to load providers.json, falling back to empty:', { error: err.message });
     PROVIDERS = [];
   }
   return PROVIDERS;
@@ -243,36 +245,28 @@ async function fetchText(url, { timeoutMs = 15_000 } = {}) {
   }
 }
 
-// Health check for embed URLs - verify they return 200 and contain iframe/video content
+// Health check for embed URLs - verify they return 200
 async function checkEmbedUrlHealth(embedUrl) {
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 5000);
-    const r = await fetch(embedUrl, { 
-      headers: { "User-Agent": UA }, 
+    const r = await fetch(embedUrl, {
+      headers: { "User-Agent": UA },
       signal: ctrl.signal,
       redirect: "follow"
     });
     clearTimeout(t);
-    
+
     if (!r.ok) {
-      console.warn(`[streamAggregator] Embed URL health check failed: ${embedUrl} -> ${r.status}`);
+      logger.warn(`[streamAggregator] Embed URL health check failed: ${embedUrl} -> ${r.status}`);
       return false;
     }
-    
-    // Quick content check - should contain iframe or video player.
-    // NOTE: many valid players are JS-rendered SPAs (no <iframe> in raw HTML),
-    // so use a loose keyword match rather than requiring an actual tag.
-    const text = await r.text();
-    const hasPlayer = /<iframe|<video|<source|player|embed/i.test(text);
-    if (!hasPlayer) {
-      console.warn(`[streamAggregator] Embed URL has no player content: ${embedUrl}`);
-      return false;
-    }
-    
+
+    // Status 200 OK - embed page is accessible
+    // Note: Many valid players are JS-rendered SPAs, so we only check HTTP status
     return true;
   } catch (err) {
-    console.warn(`[streamAggregator] Embed URL health check error: ${embedUrl} -> ${err.message}`);
+    logger.warn(`[streamAggregator] Embed URL health check error: ${embedUrl} -> ${err.message}`);
     return false;
   }
 }
@@ -357,15 +351,43 @@ export async function getAggregatedStreamSources({ type, imdb, tmdb, season, epi
   const cached = getCached(cacheKey);
   if (cached) return cached;
 
-  // Fetch all providers in parallel with timeout
+  const providers = await loadProviders();
+  logger.debug(`[streamAggregator] Fetching ${providers.length} providers`, { type, tmdb, season, episode });
+
+  // Fetch all providers in parallel. Each provider is capped so an unavailable
+  // upstream does not keep the player request open indefinitely.
   const results = await Promise.allSettled(
-    (await loadProviders()).map((p) => 
+    providers.map((p) =>
       Promise.race([
-        p.fetch({ type, imdb, tmdb, season, episode }).then((r) => r ? { ...r, providerPriority: p.priority } : null),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000))
+        p.fetch({ type, imdb, tmdb, season, episode })
+          .then((source) => {
+            if (!source) return null;
+            return { ...source, providerPriority: p.priority };
+          }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 8_000)),
       ])
+        .then((source) => {
+          logger.debug(`[streamAggregator] Provider ${p.name} completed`, { found: Boolean(source) });
+          return source;
+        })
+        .catch((err) => {
+          logger.warn(`[streamAggregator] Provider ${p.name} failed: ${err.message}`);
+          throw err;
+        })
+        .finally(() => {
+          // Provider processing complete
+        })
     )
   );
+
+  // Log provider results for debugging
+  const fulfilled = results.filter(r => r.status === "fulfilled");
+  const rejected = results.filter(r => r.status === "rejected");
+  if (rejected.length > 0) {
+    logger.warn(`[streamAggregator] ${rejected.length} provider(s) failed`, {
+      failed: rejected.map(r => r.reason?.message || 'unknown')
+    });
+  }
 
   let sources = results
     .filter((r) => r.status === "fulfilled" && r.value)
@@ -387,7 +409,7 @@ export async function getAggregatedStreamSources({ type, imdb, tmdb, season, epi
       healthResults[i].status === "fulfilled" && healthResults[i].value === true
     );
     
-    console.log(`[streamAggregator] Filtered ${results.filter(r => r.status === "fulfilled" && r.value).length - sourcesWithEmbed.length - sourcesWithoutEmbed.length} broken embed sources`);
+    logger.info(`[streamAggregator] Filtered ${results.filter(r => r.status === "fulfilled" && r.value).length - sourcesWithEmbed.length - sourcesWithoutEmbed.length} broken embed sources`);
   }
   
   sources = [...sourcesWithEmbed, ...sourcesWithoutEmbed];
@@ -409,7 +431,13 @@ export async function getAggregatedStreamSources({ type, imdb, tmdb, season, epi
 // For backward compatibility with existing /api/stream-source
 export async function getLegacyStreamSource({ type, imdb, tmdb, season, episode }) {
   const { best, sources } = await getAggregatedStreamSources({ type, imdb, tmdb, season, episode });
-  if (!best) throw new Error("Tidak ada sumber stream tersedia");
+  if (!best) {
+    logger.warn(`[streamAggregator] No best source found`, {
+      type, imdb, tmdb, season, episode,
+      sourceCount: sources.length
+    });
+    throw new Error("Tidak ada sumber stream tersedia");
+  }
 
   // Return in vidsrcme-compatible format
   return {

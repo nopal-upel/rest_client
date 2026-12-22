@@ -1,23 +1,23 @@
-import { useRef } from "react";
+import { lazy, Suspense, useRef } from "react";
 import { Routes, Route, useLocation } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import MainLayout from "./layouts/MainLayout";
-import Home from "./pages/Home";
-import MovieDetail from "./pages/MovieDetail";
-import TVDetail from "./pages/TVDetail";
-import Genre from "./pages/Genre";
-import Status from "./pages/Status";
-import Category from "./pages/Category";
-import AllList from "./pages/AllList";
-import PersonDetail from "./pages/PersonDetail";
-import MyList from "./pages/MyList";
-import Search from "./pages/Search";
-import NotFound from "./pages/NotFound";
-import PrivacyPolicy from "./pages/legal/PrivacyPolicy";
-import TermsOfService from "./pages/legal/TermsOfService";
-import DMCA from "./pages/legal/DMCA";
-import CookiePolicy from "./pages/legal/CookiePolicy";
-import AgeGate from "./pages/legal/AgeGate";
+const Home = lazy(() => import("./pages/Home"));
+const MovieDetail = lazy(() => import("./pages/MovieDetail"));
+const TVDetail = lazy(() => import("./pages/TVDetail"));
+const Genre = lazy(() => import("./pages/Genre"));
+const Status = lazy(() => import("./pages/Status"));
+const Category = lazy(() => import("./pages/Category"));
+const AllList = lazy(() => import("./pages/AllList"));
+const PersonDetail = lazy(() => import("./pages/PersonDetail"));
+const MyList = lazy(() => import("./pages/MyList"));
+const Search = lazy(() => import("./pages/Search"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+const PrivacyPolicy = lazy(() => import("./pages/legal/PrivacyPolicy"));
+const TermsOfService = lazy(() => import("./pages/legal/TermsOfService"));
+const DMCA = lazy(() => import("./pages/legal/DMCA"));
+const CookiePolicy = lazy(() => import("./pages/legal/CookiePolicy"));
+const AgeGate = lazy(() => import("./pages/legal/AgeGate"));
 
 const pageVariants = {
   initial: {
@@ -84,6 +84,7 @@ function AnimatedRoutes() {
         transition={reduce ? { duration: 0 } : pageTransition}
         style={{ perspective: "1200px", transformStyle: "preserve-3d" }}
       >
+        <Suspense fallback={<div style={{ minHeight: "100dvh", background: "#0a0a0f" }} />}>
         <Routes location={location}>
           <Route path="/"              element={<Home />} />
           <Route path="/movie/:id"     element={<MovieDetail />} />
@@ -103,6 +104,7 @@ function AnimatedRoutes() {
           <Route path="/age-gate"      element={<AgeGate />} />
           <Route path="*"              element={<NotFound />} />
         </Routes>
+        </Suspense>
       </motion.div>
     </AnimatePresence>
   );
