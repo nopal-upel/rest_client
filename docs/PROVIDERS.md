@@ -32,8 +32,8 @@ episode, and `https://embed.smashystream.com/playere.php?tmdb=555` for a movie.
 | ---------------- | --------------------------------------------------------------- |
 | `embed-iframe`   | Fetch the embed page, extract the first `<iframe src>`          |
 | `embed-query`    | The URL itself is the embed URL (no fetch)                      |
-| `vidsrcme-api`   | Query `data.vidsrcme.ru`, decrypt HLS via WASM (client-side)    |
-| `vidsrc-sh`      | Pure Node.js fetcher for vidsrc.sh/buzz. Flow: vs_src.php → CFG → CONFIG → stream API → WASM decrypt → m3u8. Returns direct HLS URLs (no iframe needed). |
+| `vidsrcme-api`   | Server-side provider adapter    |
+| `vidsrc-sh`      | Server-side adapter for direct streams. |
 
 ## Provider Fields
 
@@ -53,17 +53,13 @@ episode, and `https://embed.smashystream.com/playere.php?tmdb=555` for a movie.
 - `enabled: false` — kept in the file for reference but skipped at runtime.
 - `qualityHint` — advisory label shown in the UI.
 
-## Adding a Provider
+## Reloading at runtime
 
-1. Add a new entry to `server/providers.json`.
-2. Restart or reload: `curl -X POST http://localhost:3000/api/admin/reload-providers`.
-3. Verify: `curl http://localhost:3000/api/admin/providers`.
+Edit the registry and restart Axum or log in with the configured operator account. To reload without restarting, use the same cookie jar from login for both calls. Supply the value of the plix_csrf cookie in the X-CSRF-Token header.
 
-## Reloading at Runtime
-
-```bash
-curl -X POST http://localhost:3000/api/admin/reload-providers
+```sh
+curl --fail -b "$COOKIE_JAR" -H "X-CSRF-Token: $CSRF" -X POST http://localhost:3000/api/admin/reload-providers
+curl --fail -b "$COOKIE_JAR" http://localhost:3000/api/admin/providers
 ```
 
-Returns the number of providers reloaded. The server keeps serving without
-dropping in-flight requests.
+The reload endpoint returns the number of active providers and clears the stream cache. If the file cannot be read or parsed, it returns HTTP 422 and keeps the previous list.

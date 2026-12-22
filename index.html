@@ -8,16 +8,16 @@
     <meta name="description" content="Plix — Nonton film & series streaming gratis" />
     <meta name="theme-color" content="#0a0a0f" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@studio-freight/lenis@1.0.42/dist/lenis.min.js"></script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="stylesheet" href="/style.css" />
     <title>Plix — Nonton Film & Series</title>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <div id="root"><p class="center" role="status">Memuat Plix…</p></div>
+    <noscript>Aktifkan JavaScript dan WebAssembly untuk membuka Plix.</noscript>
+    <script src="/hls.min.js" defer></script>
+    <script type="module" src="/boot.js"></script>
   </body>
 </html>

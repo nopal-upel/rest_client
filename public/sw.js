@@ -1,50 +1,25 @@
-// sw.js — Service worker: cache shell + runtime, offline fallback.
-const CACHE = "plix-v3";
-const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/plix.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
+// The Rust build assigns a new cache name when the web bundle changes.
+const CACHE = "plix-__BUNDLE__";
+const SHELL = ["/", "/index.html", "/boot.js", "/plix.js", "/plix_bg.wasm",
+  "/style.css", "/hls.min.js", "/manifest.webmanifest", "/plix.svg",
+  "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())
-  );
+  e.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
 });
 
 self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  e.waitUntil(caches.keys().then((keys) =>
+    Promise.all(keys.filter((key) => key.startsWith("plix-") && key !== CACHE)
+      .map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  // Jangan cache API/streaming — selalu network
-  if (url.pathname.startsWith("/api/") || e.request.method !== "GET") return;
-  // Navigasi → network-first, fallback cache shell
-  if (e.request.mode === "navigate") {
-    e.respondWith(
-      fetch(e.request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("/index.html", copy));
-          return res;
-        })
-        .catch(() => caches.match("/index.html"))
-    );
-    return;
-  }
-  // Aset statis → cache-first
-  e.respondWith(
-    caches.match(e.request).then(
-      (hit) =>
-        hit ||
-        fetch(e.request).then((res) => {
-          if (res.ok && url.origin === self.location.origin) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(e.request, copy));
-          }
-          return res;
-        })
-    )
-  );
+  if (url.origin !== self.location.origin || e.request.method !== "GET" ||
+      url.pathname.startsWith("/api") || url.pathname === "/health") return;
+  const path = e.request.mode === "navigate" ? "/index.html" : url.pathname;
+  if (!SHELL.includes(path)) return;
+  e.respondWith(caches.open(CACHE).then(async (cache) =>
+    (await cache.match(path)) || fetch(e.request)));
 });

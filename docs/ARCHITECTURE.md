@@ -1,73 +1,29 @@
-# Architecture
+# Arsitektur Plix
 
-Plix is a two-package project: a **frontend** (React + Vite, deployed to Vercel) and
-a **backend** (Express + MongoDB, runs locally or on any Node host).
+| Komponen | Tanggung jawab |
+| --- | --- |
+| `plix-web` | Router, template Maud, penyimpanan lokal, subtitle dan pemutar dalam Rust/WASM |
+| `plix-server` | Axum, autentikasi, proksi, agregasi, cache dan penjadwal |
+| `src-tauri` | WebView desktop dan server loopback |
+| `xtask` | Kompilasi WASM, wasm-bindgen, penyalinan aset dan versi cache offline |
+| `server/providers.json` | Registry provider yang dapat dimuat ulang |
 
-## Layout
+## Browser
 
-```
-rest_client/
-├── package.json          # frontend deps + build scripts
-├── server.js             # Express backend entrypoint
-├── server/
-│   ├── package.json      # backend deps only
-│   ├── providers.json    # stream provider registry (data-driven)
-│   ├── db.js             # MongoDB connection
-│   ├── loadEnv.js        # env loader
-│   ├── cron/syncTrending.js
-│   ├── models/           # Mongoose models
-│   └── services/         # stream aggregator, AI picker, etc.
-├── src/                  # React frontend (pages, components, hooks)
-├── api/                  # Vercel serverless functions (proxy + TMDB)
-└── dist/                 # Vite build output (gitignored)
-```
+`public/boot.js` memulai modul hasil wasm-bindgen. Semua data dinamis masuk melalui template dengan escaping atau textContent. Halaman legal berupa HTML statis yang dikompilasi ke WASM. Service worker menyimpan shell aplikasi untuk penggunaan offline dan melewatkan API serta konten video. hls.js dimuat lokal untuk browser tanpa dukungan HLS bawaan.
 
-## Two-Package Split
+Router menerima tautan lama seperti `/#/movie/555` dan akses langsung `/movie/555`. Setiap perpindahan halaman mengganti nomor generasi sehingga respons lama tidak menimpa halaman aktif. Antarmuka mempertahankan kunci penyimpanan `myList`, `upel:history`, dan `sourceIdx_…`. Posisi pemutaran serial dipisahkan per musim dan episode. Untuk iframe tanpa pesan waktu pemutaran, sinkronisasi subtitle merupakan perkiraan.
 
-| Package      | `npm install` runs in | Purpose                        |
-| ------------ | --------------------- | ------------------------------ |
-| root          | project root          | Frontend build + Vercel serverless functions |
-| `server/`     | `cd server`           | Backend Express dependencies   |
+## Server
 
-**Why:** Vercel only installs the root `package.json` for serverless functions in
-`api/`. `api/_db.js` imports `mongoose`, so `mongoose` must remain a root dependency
-even though it is a backend-only module. Backend-only deps (express, redis, node-cron,
-jose, etc.) live in `server/package.json` and are installed via the `backend` script.
+`/api/tm/*` meneruskan permintaan katalog dengan kunci TMDB di server. `/api/media/{movie|tv}/{id}` membaca cache MongoDB jika ada, lalu meminta detail dari TMDB dan pengayaan untuk judul Korea. Sinkronisasi harian melewati cache dan memproses maksimal 20 judul dengan jeda tujuh detik.
 
-## Request Flow
+`/api/stream-source` menyediakan daftar sumber dan pilihan utama. Bila hasil kosong atau pengguna memilih sumber embed, `/api/embed-sources` menyusun URL dari template provider aktif. Pemutaran bergantung pada dukungan browser, izin akses dan ketersediaan penyedia.
 
-```
-Browser
-  └─ /api/stream-source?...  →  Vite dev proxy  →  server.js:3000
-  └─ /api/media/:type/:id    →  Vercel serverless (api/media/[type]/[id].js)
-                              └─ MongoDB (if configured) or TMDB direct fallback
-```
+`/api/auth/login` menggunakan kredensial tunggal yang dikonfigurasi operator. Cookie akses dan refresh berlaku 15 menit dan tujuh hari. Untuk menulis data tanpa login, klien mengambil token dari `GET /api/auth/csrf` dan mengirimkan cookie beserta header `X-CSRF-Token` pada `POST /api/request-movie` atau `POST /api/translate`. Administrasi provider memerlukan sesi login.
 
-## Stream Resolution
+## Deployment
 
-1. Client calls `/api/stream-source` with `{type, imdb, tmdb, season, episode}`.
-2. `server/services/streamAggregator.js` iterates providers from `providers.json`
-   (ordered by `priority`) and returns the first working source.
-3. Each provider `kind` decides how to resolve:
-   - `embed-iframe` — fetch HTML, extract `<iframe src>`.
-   - `embed-query` — the template URL is the embed URL.
-   - `vidsrcme-api` — query `data.vidsrcme.ru`, decrypt HLS via WASM.
+Server menyajikan berkas dari `dist/`. Gunakan origin yang sama untuk UI dan API. Fungsi serverless Node lama telah dipindahkan ke router Axum. Jika menghosting frontend secara terpisah, gunakan reverse proxy menuju proses Axum untuk `/api/*` dan `/health` serta arahkan navigasi halaman ke index.html. Hosting statis saja tidak menjalankan backend.
 
-## Admin Endpoints
-
-| Method | Path                            | Description                              |
-| ------ | ------------------------------- | ---------------------------------------- |
-| `POST` | `/api/admin/reload-providers`   | Reload `providers.json` without restart  |
-| `GET`  | `/api/admin/providers`          | List loaded providers                    |
-
-## Data Sources
-
-- **TMDB** — movie/TV metadata, posters, trailers.
-- **MongoDB** — user lists, watch history, request logs (optional; falls back to TMDB).
-- **Redis** — caching (optional).
-- **Naver** — AI subtitle translation (optional).
-
-## Environment
-
-See `.env.example`. All settings are optional; the app degrades gracefully when a
-service is unavailable.
+Untuk Vercel, siapkan server Axum dengan domain HTTPS sendiri. Jalankan `cargo run --locked -p xtask -- vercel https://api.example.org` dengan domain server sebenarnya. Perintah ini menyiapkan `.vercel/output` lokal untuk deployment prebuilt. Aset dilayani secara statis, sementara permintaan API diteruskan ke domain Axum.

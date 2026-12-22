@@ -26,3 +26,13 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Rust, WASM and Tauri build outputs
+/target/
+/src-tauri/gen/
+/ai-tester/venv/
+__pycache__/
+
+.pnpm-store/
+.vercel/
+.venv/

@@ -17,7 +17,7 @@
       "enabled": true,
       "kind": "vidsrc-sh",
       "url": "https://vidsrc.sh/embed/{type}/{tmdb}{?season,episode}",
-      "_note": "Pure Node.js fetcher (no browser). Flow: vs_src.php -> embed page (window.CFG) -> player page (window.CONFIG) -> stream API with api_token -> WASM decrypt (ChaCha20) -> m3u8. Verified: 3 HLS sources for movie 555."
+      "_note": "Server-side adapter for direct streams."
     },
     {
       "id": "vidsrc_buzz",

@@ -1,135 +1,72 @@
 # Plix
 
-Netflix-style streaming app — React 19 + Vite + TMDB.
+Plix menjalankan katalog film dan serial dengan Rust. Axum melayani API dan berkas web dari origin yang sama. Antarmuka dikompilasi ke WebAssembly. Aplikasi desktop Tauri menjalankan server yang sama di loopback.
 
-**Open source** under the [MIT license](LICENSE). Stream providers are data-driven: add or edit a provider in `server/providers.json` and reload at runtime — no rebuild, no restart.
+## Menjalankan dari kode sumber
 
-## Setup
+Gunakan Rust stable, pnpm, dan prasyarat native Tauri untuk build desktop. Pasang alat berikut sekali di komputer pengembangan.
 
-```bash
-# 1. API key
-cp .env.example .env
-# isi TMDB_API_KEY=... (server-side key)
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked
+pnpm install --frozen-lockfile --ignore-scripts
+```
 
-# 2. Install dependencies (frontend + backend)
-npm install
-npm run backend    # installs backend deps into server/
+Versi CLI harus sesuai dengan crate wasm-bindgen dalam Cargo.lock. Build juga menerima biner wasm-bindgen di `target/tools/`. Satu-satunya dependensi dari pnpm adalah hls.js untuk browser yang memerlukan MediaSource.
 
-# 3. Dev
-npm run dev        # frontend on Vite
-npm start          # backend Express server on :3000
+Bila belum ada `.env`, salin `.env.example` lalu isi `TMDB_API_KEY` dan `AUTH_SECRET`. Buat secret dengan `openssl rand -hex 32`. Jangan simpan secret dalam direktori publik atau di Git. Variabel proses mengalahkan nilai dari berkas.
 
-# 4. Production
+```sh
+cargo run --locked -p xtask
+cargo run --locked -p plix-server -- --dev
+```
+
+`npm run dev` menjalankan kedua perintah di atas. Buka URL yang muncul di terminal. Jika port yang dikonfigurasi (default 3000) sedang dipakai, mode `--dev` memilih port kosong dan melewati tugas cron untuk menghindari eksekusi ganda. Jalankan ulang perintah xtask setelah mengubah antarmuka.
+
+Untuk produksi, gunakan `cargo build --locked --release -p plix-server`, lalu jalankan `target/release/plix-server` dari direktori yang berisi `dist/`, `server/providers.json`, dan konfigurasi server. Aktifkan `NODE_ENV=production` ketika menggunakan HTTPS.
+
+## Desktop
+
+```sh
+npm run tauri:dev
+# Untuk membuat paket distribusi
+cargo install tauri-cli --version "^2" --locked
+npm run tauri:build
+```
+
+Mode pengembangan membaca `.env` dari root proyek. Paket distribusi hanya menyertakan aset web dan konfigurasi provider. Simpan `TMDB_API_KEY` di berkas `.env` dalam direktori konfigurasi aplikasi atau variabel proses. Di macOS lokasinya `~/Library/Application Support/com.plix.desktop/.env`. Jika tidak ada `AUTH_SECRET`, desktop membuat secret sementara pada tiap peluncuran.
+
+Tauri memakai `127.0.0.1` dan port konfigurasi. Saat port sedang dipakai, desktop memilih port kosong. Daftar dan riwayat lokal terikat pada origin dan profil browser. Browser biasa dan WebView Tauri dapat memiliki penyimpanan yang berbeda.
+
+## Fitur opsional
+
+- Isi `AUTH_USER` dan `AUTH_PASS_HASH` untuk login dan [administrasi provider](docs/PROVIDERS.md). Subperintah `cargo run --locked -p plix-server -- hash-password` membaca satu baris dari stdin dan menghasilkan hash PBKDF2. Pakai input dari pengelola kata sandi atau terminal dengan echo dimatikan.
+- Isi `MONGODB_URI` untuk cache detail, laporan, event, dan sinkronisasi drakor harian pukul 02.00 waktu lokal server. Event kedaluwarsa setelah 30 hari. Saat database tidak tersedia, API laporan dan event mengembalikan `persisted: false`.
+- Isi `REDIS_URL` untuk cache terjemahan bersama, `OPENSUBTITLES_API_KEY` untuk pencarian subtitle, serta `NAVER_CLIENT_ID` dan `NAVER_CLIENT_SECRET` untuk berita Korea.
+- Periksa status pada [health](http://localhost:3000/api/health). Untuk menampilkan log, atur variabel proses `RUST_LOG=info`.
+
+## Pengujian
+
+```sh
 npm run build
-npm start          # serves dist + all proxies on localhost:3000
+npm run lint
+cargo test --locked
+# Sertakan desktop pada komputer dengan prasyarat Tauri
+cargo test --locked --workspace
 ```
 
-> This project uses a **two-package split**: root `package.json` for the frontend and
-> Vercel serverless functions, `server/package.json` for the Express backend.
-> See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Tes browser menggunakan Python, Playwright, Chromium, dan FFmpeg dengan libvpx. Tes menjalankan proses server terpisah pada port lokal, dengan respons media simulasi dan video uji buatan FFmpeg.
 
-## Production Deployment
-
-### Docker Compose (Recommended)
-```bash
-# Copy environment file
-cp .env.example .env
-# Edit .env with your values
-
-# Start all services
-docker-compose up -d
-
-# View logs
-docker-compose logs -f
+```sh
+cargo build --locked -p plix-server
+python3 -m venv ai-tester/venv
+ai-tester/venv/bin/pip install playwright
+ai-tester/venv/bin/playwright install chromium
+ai-tester/venv/bin/python ai-tester/test_web.py
 ```
 
-### Manual Deployment
-```bash
-# Build frontend
-npm run build
+## Deployment
 
-# Start server
-npm start
-```
+`docker compose up --build -d` menjalankan Axum, MongoDB, dan Redis. Atur `MONGO_ROOT_PASSWORD` dan `REDIS_PASSWORD` ke nilai berbeda yang aman untuk URL. Untuk volume lama gunakan kredensial yang sesuai. Gunakan profil `--profile tls` setelah menyiapkan sertifikat dan nama domain di nginx.conf. Untuk deployment tanpa container, gunakan satu proses Axum dengan struktur direktori di atas.
 
-## Environment Variables
-
-See `.env.example` for required variables:
-- `TMDB_API_KEY` - TMDB API key (required)
-- `AUTH_SECRET` - JWT secret (min 32 chars, required)
-- `AUTH_USER` - Username for initial login
-- `AUTH_PASS_HASH` - Hashed password (generate with auth script)
-- `MONGODB_URI` - MongoDB connection string
-- `REDIS_URL` - Redis connection string (optional)
-- `SENTRY_DSN` - Sentry DSN for error tracking (optional)
-
-## Stream Providers
-
-Providers are configured in `server/providers.json`. Reload without restarting:
-
-```bash
-curl -X POST http://localhost:3000/api/admin/reload-providers
-curl http://localhost:3000/api/admin/providers
-```
-
-See [docs/PROVIDERS.md](docs/PROVIDERS.md) for the template syntax and how to add
-a custom provider.
-
-## Features Implemented
-
-✅ JWT Authentication with HttpOnly cookies  
-✅ Environment validation at startup  
-✅ Health check endpoint (`/health`)  
-✅ Structured JSON logging  
-✅ Rate limiting (30 req/min for stream sources)  
-✅ Legal pages (Privacy, Terms, DMCA, Cookie, Age Gate)  
-✅ CI/CD pipeline (GitHub Actions)  
-✅ Backup/restore scripts  
-✅ Docker Compose for production  
-✅ Nginx reverse proxy config  
-✅ MongoDB connection with fallback  
-✅ Redis caching (optional)  
-✅ CSRF protection  
-✅ Security headers (CSP, X-Frame-Options, etc.)
-
-## API Endpoints
-
-- `GET /health` - Health check
-- `POST /api/auth/login` - Login
-- `POST /api/auth/logout` - Logout
-- `GET /api/auth/me` - Get current user
-- `POST /api/auth/refresh` - Refresh token
-- `GET /api/media/:type/:id` - Get media details
-- `GET /api/stream-source` - Get stream sources
-- `GET /api/tmdb/*` - TMDB proxy (server-side key)
-- `GET /api/wasm` - WASM binary passthrough
-- `POST /api/translate` - Translation service
-
-## Streaming Architecture
-
-- Direct HLS streams via hls.js (when available)
-- Embed iframe mode for providers without direct streams
-- AI-powered source selection based on quality and latency
-- WASM decryption for encrypted sources (vidsrc.me)
-- CDN token caching for video segments
-- Subtitle aggregation from multiple sources
-
-## Monitoring & Observability
-
-- Structured JSON logging (stdout/stderr)
-- Health check endpoint
-- Request ID tracing
-- Optional Sentry integration
-- Redis cache hit/miss headers
-- Rate limiting headers
-
-## Security
-
-- JWT authentication with refresh token rotation
-- HttpOnly, Secure cookies
-- CSRF protection
-- Input validation and sanitization
-- Security headers (CSP, X-Frame-Options, etc.)
-- Rate limiting
-- SQL injection prevention (via Mongoose)
-- Path traversal protection
+Lihat [arsitektur](docs/ARCHITECTURE.md) dan [lisensi MIT](LICENSE).

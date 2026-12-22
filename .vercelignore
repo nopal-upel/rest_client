@@ -1,47 +1,13 @@
-# Build artifacts
-dist
-node_modules
-package-lock.json
-
-# Backend (Vercel only builds the frontend; backend runs locally via `npm start`)
-server
-server.js
-api
-plix-api.service
-ecosystem.config.js
-
-# Config files not needed for Vercel build
-Dockerfile
-docker-compose.yml
-nginx.conf
-nginx-non-docker.conf
-certs
-.dockerignore
-.gitignore
-.git
-.github
-
-# Python build/cleanup scripts (dev tooling only)
-*.py
-*.cjs
-*.sh
-scripts
-
-# Editor / OS
-.DS_Store
-.vscode
-.idea
-.kilo
-.agents
-
-# Env files (secrets handled by Vercel Environment Variables)
 .env
 .env.*
-!.env.example
-
-# Misc docs
-OPTIMIZATION_ANALYSIS.md
-NON_DOCKER_SETUP.md
-README.md
-skills-lock.json
-CLAUDE.md
+target
+dist
+src-tauri/gen
+node_modules
+**/node_modules
+release
+certs
+.git
+.pnpm-store
+ai-tester
+backups

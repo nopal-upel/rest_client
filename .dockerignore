@@ -1,6 +1,14 @@
-node_modules
+**/node_modules
+**/target
 dist
-.env
+**/.env*
 .git
 *.log
 .DS_Store
+release
+certs
+ai-tester
+src-tauri/gen
+.pnpm-store
+.vercel
+backups
