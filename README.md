@@ -69,4 +69,14 @@ ai-tester/venv/bin/python ai-tester/test_web.py
 
 `docker compose up --build -d` menjalankan Axum, MongoDB, dan Redis. Atur `MONGO_ROOT_PASSWORD` dan `REDIS_PASSWORD` ke nilai berbeda yang aman untuk URL. Untuk volume lama gunakan kredensial yang sesuai. Gunakan profil `--profile tls` setelah menyiapkan sertifikat dan nama domain di nginx.conf. Untuk deployment tanpa container, gunakan satu proses Axum dengan struktur direktori di atas.
 
+### Cloudflare Workers
+
+Worker menyajikan aset dari `dist/` dan meneruskan `/api`, `/api/*` serta `/health` ke server Axum. Jalankan `plix-server` di host yang mendukung proses Rust atau Docker. Dockerfile proyek memakai port 3000. Sediakan `AUTH_SECRET` (minimal 32 karakter) dan `TMDB_API_KEY` di server. Pastikan `https://domain-backend/api/health` mengembalikan JSON sebelum menghubungkan Worker.
+
+Di Workers Builds gunakan root repositori, build command `bash scripts/build-cloudflare.sh`, dan deploy command `npx wrangler@4 deploy`. Skrip menyiapkan target Rust dan wasm-bindgen jika belum ada. Jangan gunakan direktori root sebagai direktori aset.
+
+Di pengaturan Worker `rest-client`, simpan `API_ORIGIN` sebagai **Secret** dengan nilai seperti `https://api.example.org` (ganti dengan origin HTTPS Axum, tanpa path dan berbeda dari domain Worker). Tanpa origin yang valid API akan merespons 503. Jika memakai workflow SSH GitHub Actions, isi juga `DEPLOY_HOST`, `DEPLOY_USER`, dan `DEPLOY_SSH_KEY` untuk server yang sudah disiapkan di `/opt/plix`.
+
+Untuk pengujian lokal, jalankan build di atas lalu `npx wrangler@4 dev`. Gunakan `.dev.vars` untuk `API_ORIGIN` lokal. Periksa `/style.css`, `/plix_bg.wasm`, dan `/api/health` setelah deploy. Dua aset pertama harus berstatus 200 dan endpoint terakhir harus menyajikan JSON dari Axum.
+
 Lihat [arsitektur](docs/ARCHITECTURE.md) dan [lisensi MIT](LICENSE).

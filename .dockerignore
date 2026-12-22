@@ -11,4 +11,6 @@ ai-tester
 src-tauri/gen
 .pnpm-store
 .vercel
+.wrangler
+.dev.vars*
 backups
